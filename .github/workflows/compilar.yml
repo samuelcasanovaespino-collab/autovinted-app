@@ -1,0 +1,78 @@
+name: Compilar
+on:
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  modelo:
+    # FashionCLIP -> Core ML y vectores de texto (solo se rehace si cambian el script o las descripciones)
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@v4
+      - id: cache
+        uses: actions/cache@v4
+        with:
+          path: modelo_salida
+          key: fashionclip-v1-${{ hashFiles('modelo/convertir.py', 'modelo/prompts.json') }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+      - if: steps.cache.outputs.cache-hit != 'true'
+        name: Convertir el modelo
+        run: |
+          pip install --quiet --extra-index-url https://download.pytorch.org/whl/cpu \
+            torch==2.5.1+cpu torchvision==0.20.1+cpu "numpy<2" coremltools==8.3.0 open_clip_torch==2.30.0
+          python -c "import torch; print('torch', torch.__version__)"
+          python modelo/convertir.py modelo_salida
+      - uses: actions/upload-artifact@v4
+        with:
+          name: modelo
+          path: modelo_salida
+          retention-days: 3
+  ipa:
+    needs: modelo
+    runs-on: macos-26-intel  # los Mac arm64 (macos-latest) estaban sin capacidad el 10-12-2026
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: modelo
+          path: AutoVinted/Modelo
+      - name: Datos privados (tus plantillas y precios, guardados como secreto cifrado)
+        env:
+          DATOS: ${{ secrets.DATOS_JSON }}
+        run: |
+          echo "$DATOS" | base64 --decode > AutoVinted/datos.json
+          test -s AutoVinted/datos.json
+      - name: Generar el proyecto
+        run: |
+          brew install xcodegen
+          xcodegen generate
+      - name: Compilar sin firmar
+        run: |
+          set -o pipefail
+          xcodebuild -project AutoVinted.xcodeproj -scheme AutoVinted -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build | tee xcodebuild.log | grep -E "error:|warning:|BUILD" || (tail -50 xcodebuild.log; exit 1)
+          grep -q "BUILD SUCCEEDED" xcodebuild.log
+      - name: Empaquetar
+        run: |
+          mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/AutoVinted.app Payload/
+          zip -qry AutoVinted.ipa Payload
+      - name: Cifrar (el proyecto es público y la app lleva dentro tus datos)
+        env:
+          CLAVE: ${{ secrets.CLAVE_IPA }}
+        run: |
+          test -n "$CLAVE"
+          "$(brew --prefix openssl@3)/bin/openssl" enc -aes-256-cbc -pbkdf2 -iter 200000 -salt -md sha256 \
+            -in AutoVinted.ipa -out AutoVinted.ipa.cifrado -pass env:CLAVE
+          rm -rf AutoVinted.ipa Payload build/Build/Products
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AutoVinted
+          path: AutoVinted.ipa.cifrado
+          retention-days: 3

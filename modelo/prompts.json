@@ -1,0 +1,589 @@
+{
+ "tipo": {
+  "Chinos": [
+   "chino trousers",
+   "khaki chino pants",
+   "men's chinos"
+  ],
+  "Vaqueros anchos": [
+   "baggy wide leg jeans",
+   "loose fit denim jeans"
+  ],
+  "Vaqueros rectos": [
+   "straight leg jeans",
+   "slim denim jeans"
+  ],
+  "Chándal": [
+   "track pants",
+   "sweatpants joggers",
+   "tracksuit bottoms"
+  ],
+  "Cargo militar": [
+   "cargo pants with side pockets",
+   "military cargo trousers"
+  ],
+  "Pantalón de traje": [
+   "tailored suit trousers",
+   "formal dress pants"
+  ],
+  "Polo": [
+   "polo shirt",
+   "short sleeve polo shirt with collar"
+  ],
+  "Camiseta": [
+   "t-shirt",
+   "graphic tee",
+   "short sleeve crewneck t-shirt"
+  ],
+  "Camisa lisa": [
+   "plain button-down shirt",
+   "solid color dress shirt"
+  ],
+  "Camisa cuadros": [
+   "plaid flannel shirt",
+   "checked shirt"
+  ],
+  "Camisa manga larga": [
+   "long sleeve button shirt",
+   "long sleeve oxford shirt"
+  ],
+  "Jersey": [
+   "knit sweater",
+   "crewneck sweatshirt without hood",
+   "pullover sweatshirt with a logo",
+   "jumper"
+  ],
+  "Cárdigan": [
+   "knit cardigan with buttons",
+   "cardigan sweater"
+  ],
+  "Sudadera capucha": [
+   "hoodie with a hood",
+   "hooded sweatshirt",
+   "zip up hoodie with a hood"
+  ],
+  "Track jacket": [
+   "track jacket with a stand-up collar",
+   "shiny polyester zip up track top"
+  ],
+  "Crazy jacket": [
+   "colorful patterned windbreaker jacket",
+   "multicolor retro windbreaker"
+  ],
+  "Chaquetón acolchado": [
+   "puffer jacket",
+   "down jacket",
+   "quilted padded jacket"
+  ],
+  "Chaleco": [
+   "vest gilet",
+   "sleeveless puffer vest"
+  ],
+  "Chaqueta de cuero": [
+   "leather jacket",
+   "leather bomber jacket"
+  ],
+  "Cazadora vaquera": [
+   "denim jacket",
+   "jean trucker jacket"
+  ],
+  "Parka": [
+   "parka coat with hood",
+   "long hooded winter parka"
+  ],
+  "Blazer": [
+   "blazer suit jacket",
+   "tailored blazer"
+  ],
+  "shorts": [
+   "shorts"
+  ],
+  "vestido": [
+   "dress"
+  ],
+  "falda": [
+   "skirt"
+  ],
+  "calzado": [
+   "shoes",
+   "sneakers"
+  ],
+  "bolso": [
+   "handbag"
+  ],
+  "accesorio": [
+   "hat",
+   "scarf",
+   "belt"
+  ]
+ },
+ "vista": {
+  "general": [
+   "a whole garment laid flat on the floor photographed from above",
+   "a full piece of clothing",
+   "a sweatshirt or jacket laid flat showing a large printed logo",
+   "clothing with big printed letters on it"
+  ],
+  "etiqueta": [
+   "a close-up of a small sewn-in clothing label with care instructions",
+   "a close-up of a size tag inside a collar or waistband"
+  ],
+  "medida": [
+   "a yellow measuring tape on clothing",
+   "measuring a garment with a tape measure"
+  ],
+  "detalle": [
+   "a close-up of fabric, a pocket, a button or a zipper",
+   "detail of a garment"
+  ]
+ },
+ "marca": {
+  "Nike": [
+   "a garment with the Nike logo",
+   "Nike logo printed on clothing"
+  ],
+  "Adidas": [
+   "a garment with the Adidas logo",
+   "Adidas logo printed on clothing"
+  ],
+  "Puma": [
+   "a garment with the Puma logo",
+   "Puma logo printed on clothing"
+  ],
+  "Champion": [
+   "a garment with the Champion logo",
+   "Champion logo printed on clothing"
+  ],
+  "Kappa": [
+   "a garment with the Kappa logo",
+   "Kappa logo printed on clothing"
+  ],
+  "Ellesse": [
+   "a garment with the Ellesse logo",
+   "Ellesse logo printed on clothing"
+  ],
+  "Fila": [
+   "a garment with the Fila logo",
+   "Fila logo printed on clothing"
+  ],
+  "Lacoste": [
+   "a garment with the Lacoste logo",
+   "Lacoste logo printed on clothing"
+  ],
+  "Ralph Lauren": [
+   "a garment with the Ralph Lauren logo",
+   "Ralph Lauren logo printed on clothing"
+  ],
+  "Tommy Hilfiger": [
+   "a garment with the Tommy Hilfiger logo",
+   "Tommy Hilfiger logo printed on clothing"
+  ],
+  "The North Face": [
+   "a garment with the The North Face logo",
+   "The North Face logo printed on clothing"
+  ],
+  "Carhartt": [
+   "a garment with the Carhartt logo",
+   "Carhartt logo printed on clothing"
+  ],
+  "Levi's": [
+   "a garment with the Levi's logo",
+   "Levi's logo printed on clothing"
+  ],
+  "Calvin Klein": [
+   "a garment with the Calvin Klein logo",
+   "Calvin Klein logo printed on clothing"
+  ],
+  "Under Armour": [
+   "a garment with the Under Armour logo",
+   "Under Armour logo printed on clothing"
+  ],
+  "Reebok": [
+   "a garment with the Reebok logo",
+   "Reebok logo printed on clothing"
+  ],
+  "Columbia": [
+   "a garment with the Columbia logo",
+   "Columbia logo printed on clothing"
+  ],
+  "Patagonia": [
+   "a garment with the Patagonia logo",
+   "Patagonia logo printed on clothing"
+  ],
+  "Guess": [
+   "a garment with the Guess logo",
+   "Guess logo printed on clothing"
+  ],
+  "Hollister": [
+   "a garment with the Hollister logo",
+   "Hollister logo printed on clothing"
+  ],
+  "Gant": [
+   "a garment with the Gant logo",
+   "Gant logo printed on clothing"
+  ],
+  "Fred Perry": [
+   "a garment with the Fred Perry logo",
+   "Fred Perry logo printed on clothing"
+  ],
+  "Stone Island": [
+   "a garment with the Stone Island logo",
+   "Stone Island logo printed on clothing"
+  ],
+  "Dickies": [
+   "a garment with the Dickies logo",
+   "Dickies logo printed on clothing"
+  ],
+  "Dockers": [
+   "a garment with the Dockers logo",
+   "Dockers logo printed on clothing"
+  ],
+  "Lee": [
+   "a garment with the Lee logo",
+   "Lee logo printed on clothing"
+  ],
+  "Wrangler": [
+   "a garment with the Wrangler logo",
+   "Wrangler logo printed on clothing"
+  ],
+  "Diesel": [
+   "a garment with the Diesel logo",
+   "Diesel logo printed on clothing"
+  ],
+  "Napapijri": [
+   "a garment with the Napapijri logo",
+   "Napapijri logo printed on clothing"
+  ],
+  "Timberland": [
+   "a garment with the Timberland logo",
+   "Timberland logo printed on clothing"
+  ],
+  "Hugo Boss": [
+   "a garment with the Hugo Boss logo",
+   "Hugo Boss logo printed on clothing"
+  ],
+  "Polo Ralph Lauren": [
+   "a garment with the Polo Ralph Lauren logo",
+   "Polo Ralph Lauren logo printed on clothing"
+  ],
+  "(sin logo)": [
+   "a plain garment without any logo",
+   "plain clothing with no brand visible"
+  ]
+ },
+ "color": {
+  "Negro": [
+   "a black garment",
+   "black clothing"
+  ],
+  "Gris": [
+   "a grey garment",
+   "grey clothing"
+  ],
+  "Blanco": [
+   "a white garment",
+   "white clothing"
+  ],
+  "Crema": [
+   "a cream garment",
+   "cream clothing"
+  ],
+  "Beige": [
+   "a beige garment",
+   "beige clothing"
+  ],
+  "Caqui": [
+   "a khaki olive garment",
+   "khaki olive clothing"
+  ],
+  "Marrón": [
+   "a brown garment",
+   "brown clothing"
+  ],
+  "Azul": [
+   "a blue garment",
+   "blue clothing"
+  ],
+  "Azul marino": [
+   "a navy blue garment",
+   "navy blue clothing"
+  ],
+  "Azul claro": [
+   "a light blue garment",
+   "light blue clothing"
+  ],
+  "Verde": [
+   "a green garment",
+   "green clothing"
+  ],
+  "Rojo": [
+   "a red garment",
+   "red clothing"
+  ],
+  "Burdeos": [
+   "a burgundy garment",
+   "burgundy clothing"
+  ],
+  "Rosa": [
+   "a pink garment",
+   "pink clothing"
+  ],
+  "Morado": [
+   "a purple garment",
+   "purple clothing"
+  ],
+  "Amarillo": [
+   "a yellow garment",
+   "yellow clothing"
+  ],
+  "Naranja": [
+   "a orange garment",
+   "orange clothing"
+  ],
+  "Varios": [
+   "a multicolor patterned garment",
+   "multicolor patterned clothing"
+  ]
+ },
+ "corte": {
+  "skinny": [
+   "skinny jeans laid flat",
+   "skinny fit trousers with very narrow legs"
+  ],
+  "slim": [
+   "slim fit jeans laid flat",
+   "slim fit trousers"
+  ],
+  "recto": [
+   "straight leg jeans laid flat",
+   "regular straight fit trousers"
+  ],
+  "tapered": [
+   "tapered jeans narrowing towards the ankle",
+   "tapered fit trousers"
+  ],
+  "ancho": [
+   "baggy wide leg jeans laid flat",
+   "loose wide leg trousers"
+  ]
+ },
+ "plantilla": {
+  "Vaqueros anchos#0": [
+   "Y2K Jeans Parachute Pants Premium Retro Skate Streetwear Grunge Vintage"
+  ],
+  "Vaqueros anchos#1": [
+   "Y2K Skate Denim Jeans Pants Grunge Streetwear Retro Vintage"
+  ],
+  "Vaqueros anchos#2": [
+   "Jeans Skater Vintage Core Cyber Y2K Skate Retro Streetwear Grunge"
+  ],
+  "Vaqueros anchos#3": [
+   "Baggy Jeans Classic Style Original Vintage Old Money Skate Y2K"
+  ],
+  "Vaqueros anchos#4": [
+   "Denim Pants Old Money Retro Skate Streetwear Grunge Vintage Y2K"
+  ],
+  "Vaqueros anchos#5": [
+   "Jeans Workwear Classic Old Money Skate Streetwear Grunge Y2K Vintage"
+  ],
+  "Vaqueros rectos#0": [
+   "Y2K Indie Sleaze Jeans Biker Rocker Grunge Retro Streetwear Vintage"
+  ],
+  "Vaqueros rectos#1": [
+   "Y2K Denim Pants Punk Cyber Aesthetic Streetwear Retro Indie Sleaze Vintage"
+  ],
+  "Vaqueros rectos#2": [
+   "Jeans Moto Biker Grunge Aesthetic Indie Sleaze Streetwear Vintage Y2K"
+  ],
+  "Vaqueros rectos#3": [
+   "Jeans Classic Style Original Vintage Old Money Indie Sleaze Y2K"
+  ],
+  "Vaqueros rectos#4": [
+   "Denim Pants Old Money Retro Indie Sleaze Grunge Vintage Y2K"
+  ],
+  "Vaqueros rectos#5": [
+   "Jeans Workwear Classic Old Money Indie Sleaze Grunge Y2K Vintage"
+  ],
+  "Chándal#0": [
+   "Parachute Pants Y2K Retro Tactical Ninja Streetwear Gorpcore Vintage"
+  ],
+  "Chándal#1": [
+   "Trackpants Cyber Gorpcore Parachute Tactical Streetwear Retro Vintage Y2K"
+  ],
+  "Chándal#2": [
+   "Streetwear Track Pants Parachute Y2K Aesthetic Gorpcore Tactical Retro Vintage"
+  ],
+  "Cargo militar#0": [
+   "Y2K Military Cargo Pants Tactical Gorpcore Parachute Streetwear Retro Vintage"
+  ],
+  "Cargo militar#1": [
+   "Pants Skate Utility Combat Grunge Tactical Gorpcore Techwear Vintage Y2K"
+  ],
+  "Cargo militar#2": [
+   "Cargo Pants Techwear Cyber Retro Tactical Gorpcore Streetwear Vintage Y2K"
+  ],
+  "Pantalón de traje#0": [
+   "Blazer Luxury Tailored Suit Trousers Minimalist Old Money Vintage Y2K"
+  ],
+  "Pantalón de traje#1": [
+   "Suit Pants Luxury Sartorial Classic Aesthetic Retro Old Money Y2K Vintage"
+  ],
+  "Pantalón de traje#2": [
+   "Luxury Dress Pants Streetwear Sartorial Core Old Money Vintage Y2K"
+  ],
+  "Polo#0": [
+   "Classic Y2K Shirt Premium Edition AP Old Money Preppy Vintage"
+  ],
+  "Polo#1": [
+   "Polo Shirt Block Core Retro Premium Old Money Y2K Vintage"
+  ],
+  "Polo#2": [
+   "Vintage Polo Streetwear Preppy Y2K Clean Old Money Core Classic"
+  ],
+  "Camiseta#0": [
+   "Plain Shirt Old Money Vintage Premium Quality Minimalist Classic Y2K"
+  ],
+  "Camiseta#1": [
+   "Plain Shirt Old Money Retro Minimalist Classic Y2K Vintage"
+  ],
+  "Camiseta#2": [
+   "Plain Shirt Minimalist Classic Retro Vintage Old Money Y2K"
+  ],
+  "Camisa lisa#0": [
+   "Plain Shirt Old Money Vintage Premium Quality Minimalist Classic Y2K"
+  ],
+  "Camisa lisa#1": [
+   "Plain Shirt Button Down Old Money Retro Minimalist Y2K Vintage"
+  ],
+  "Camisa lisa#2": [
+   "Plain Shirt Minimalist Classic Retro Vintage Old Money Y2K"
+  ],
+  "Camisa cuadros#0": [
+   "Shirt Old Money Vintage Premium Quality Grunge Streetwear Lumberjack Y2K"
+  ],
+  "Camisa cuadros#1": [
+   "Shirt Grunge Streetwear Old Money Lumberjack Y2K Vintage"
+  ],
+  "Camisa cuadros#2": [
+   "Shirt Skater Retro Vintage Edition Grunge Streetwear Old Money Y2K"
+  ],
+  "Camisa manga larga#0": [
+   "Long Sleeve Vintage Old Money Premium Quality Y2K Minimalist Ap"
+  ],
+  "Camisa manga larga#1": [
+   "Long Sleeve Shirt Streetwear Retro Minimalist Old Money Y2K Vintage"
+  ],
+  "Camisa manga larga#2": [
+   "Long Sleeve Buttoned Old Money Grunge Minimalist Streetwear Vintage Y2K"
+  ],
+  "Jersey#0": [
+   "Sweater Jersey Classic Y2K Premium Edition AP Old Money Vintage"
+  ],
+  "Jersey#1": [
+   "Knit Sweater Pullover Crewneck AP Old Money Classic Vintage Y2K"
+  ],
+  "Jersey#2": [
+   "Jumper Retro Y2K Luxury Aesthetic Edition Old Money Classic Vintage"
+  ],
+  "Cárdigan#0": [
+   "Y2K Crazy Bomber Cardigan Parachute Retro Tactical Ninja Premium Vintage"
+  ],
+  "Cárdigan#1": [
+   "Knit Cardigan Grunge Retro Y2K Old Money Minimalist Aesthetic Vintage"
+  ],
+  "Cárdigan#2": [
+   "Cardigan Buttoned Vintage Old Money Minimalist Aesthetic Streetwear Grunge Y2K"
+  ],
+  "Sudadera capucha#0": [
+   "Hoodie Crewneck Sudadera Y2K Streetwear Premium Retro Style Skate Vintage"
+  ],
+  "Sudadera capucha#1": [
+   "Hoodie Sweatshirt Y2K Streetwear Cyber Grunge Classic Skate Retro Vintage"
+  ],
+  "Sudadera capucha#2": [
+   "Sudadera Hoodie Premium Y2K Streetwear Skate Retro Grunge Vintage"
+  ],
+  "Track jacket#0": [
+   "Track Jacket Bomber Parachute Y2K Premium Streetwear Gorpcore Retro Vintage"
+  ],
+  "Track jacket#1": [
+   "Track Jacket Cyber Windbreaker Zip Up Retro Streetwear Gorpcore Vintage Y2K"
+  ],
+  "Track jacket#2": [
+   "Vintage Tracktop Sportswear Jacket Block Core Y2K Parachute Streetwear Gorpcore"
+  ],
+  "Crazy jacket#0": [
+   "Vintage Dressing Y2K Old Money Crazy Track Jacket Cyber Retro Classic Multicolor"
+  ],
+  "Crazy jacket#1": [
+   "Vintage Dressing Multicolor Block Crazy Y2K Jacket Cyber Rave Windbreaker Retro"
+  ],
+  "Crazy jacket#2": [
+   "Vintage Dressing Abstract Windbreaker Crazy Track Jacket Streetwear Multicolor Y2K"
+  ],
+  "Chaquetón acolchado#0": [
+   "Coat Puffer Bomber Parachute Y2K Premium Gorpcore Arctic Streetwear Vintage"
+  ],
+  "Chaquetón acolchado#1": [
+   "Puffer Jacket Coat Y2K Gorpcore Arctic Streetwear Retro Vintage"
+  ],
+  "Chaquetón acolchado#2": [
+   "Puffer Coat Arctic Warm Jacket Streetwear Retro Premium Y2K Vintage"
+  ],
+  "Chaleco#0": [
+   "Vest Bomber Parachute Y2K Premium Techwear Utility Gorpcore Streetwear Vintage"
+  ],
+  "Chaleco#1": [
+   "Vest Gilet Puffer Techwear Gorpcore Streetwear Tactical Ninja Y2K Vintage"
+  ],
+  "Chaleco#2": [
+   "Workwear Vest Bomber Sleeveless Pocket Retro Utility Old Money Vintage Y2K"
+  ],
+  "Chaqueta de cuero#0": [
+   "Vintage Leather Bomber Jacket Aviator Grunge Distressed Streetwear Cyber Y2K"
+  ],
+  "Chaqueta de cuero#1": [
+   "Leather Jacket Biker Aviator Bomber Grunge Distressed Streetwear Y2K Vintage"
+  ],
+  "Chaqueta de cuero#2": [
+   "Moto Leather Racing Jacket Vintage Streetwear Aviator Cyber Grunge Y2K"
+  ],
+  "Cazadora vaquera#0": [
+   "Y2K Denim Bomber Jacket Quality Clothing Retro Old Money Classic AP Vintage"
+  ],
+  "Cazadora vaquera#1": [
+   "Denim Jacket Bomber Workwear Retro Grunge Old Money Y2K Streetwear Vintage"
+  ],
+  "Cazadora vaquera#2": [
+   "Vintage Trucker Denim Jacket Old Money Aesthetic Y2K Workwear Cyber"
+  ],
+  "Parka#0": [
+   "Jacket Parka Hooded Arctic Puffer Retro Premium Gorpcore Vintage Y2K"
+  ],
+  "Parka#1": [
+   "Military Field Parka Jacket Hooded Gorpcore Tactical Utility Vintage Y2K"
+  ],
+  "Parka#2": [
+   "Mountain Parka Hooded Utility Gorpcore Streetwear Y2K Retro Tactical Vintage"
+  ],
+  "Blazer#0": [
+   "Track Jacket Blazer Buttoned Streetwear Vintage Core Y2K Old Money"
+  ],
+  "Blazer#1": [
+   "Blazer Boxy Tailored Suit Jacket Old Money Retro Y2K Vintage"
+  ],
+  "Blazer#2": [
+   "Vintage Blazer Minimalist Streetwear Sartorial Aesthetic Y2K Old Money"
+  ]
+ },
+ "estampado": {
+  "estampada": [
+   "a t-shirt with a large printed logo or graphic",
+   "a graphic print tee"
+  ],
+  "lisa": [
+   "a plain t-shirt with no print",
+   "a solid color t-shirt without graphics"
+  ]
+ }
+}

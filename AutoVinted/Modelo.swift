@@ -1,0 +1,621 @@
+import PhotosUI
+import SwiftUI
+import UIKit
+
+struct TipoPrenda: Decodable, Identifiable {
+    let nombre: String
+    let categoria: [String]
+    let talla: String  // "W" (cintura) o "L" (letras)
+    var id: String { nombre }
+}
+
+struct Catalogo: Decodable {
+    let tipos: [TipoPrenda]
+    let estados: [String]
+    let colores: [String]
+    let paquetes: [String]
+
+    static let actual: Catalogo = {
+        guard let url = Bundle.main.url(forResource: "catalogo", withExtension: "json"),
+              let datos = try? Data(contentsOf: url),
+              let c = try? JSONDecoder().decode(Catalogo.self, from: datos) else {
+            return Catalogo(tipos: [], estados: [], colores: [], paquetes: [])
+        }
+        return c
+    }()
+}
+
+/// Cuenta de Vinted: el nombre lo escribes tú; «almacen» separa su sesión de la otra.
+struct Cuenta: Codable, Identifiable, Hashable {
+    var id = UUID()
+    var nombre: String
+    var almacen = UUID()
+}
+
+/// Foto de la prenda: «original» es tu foto ya derecha según la cámara (EXIF); «giro» la endereza por contenido.
+/// Lo que se sube es la copia girada: tu foto en Fotos no se toca.
+struct Foto: Identifiable {
+    let id = UUID()
+    let original: UIImage
+    var giro = 0
+    var vista = ""
+    var lectura = ""
+    var jpeg: Data
+    var imagen: UIImage
+
+    init?(original: UIImage) {
+        // se guarda como JPEG (no como mapa de bits): así caben en memoria varias prendas esperando a la vez
+        guard let d = original.jpegData(compressionQuality: 0.86), let comprimida = UIImage(data: d) else { return nil }
+        self.original = comprimida
+        jpeg = d
+        imagen = comprimida
+    }
+
+    var inclinacion = 0.0  // enderezado fino (grados) después del giro
+
+    func girada(_ g: Int, inclinacion inc: Double? = nil) -> Foto {
+        var f = self
+        f.giro = ((g % 360) + 360) % 360
+        if let inc { f.inclinacion = inc }
+        guard let cg = original.cgImage else { return f }
+        let im = UIImage(cgImage: Giro.inclinar(Giro.rotar(cg, f.giro), f.inclinacion))
+        if let d = im.jpegData(compressionQuality: 0.86) {
+            f.imagen = UIImage(data: d) ?? im
+            f.jpeg = d
+        }
+        return f
+    }
+}
+
+/// Todo lo que se edita de una prenda: así puede esperar en «En preparación» sin perder nada.
+struct EstadoPrenda {
+    var fotos: [Foto] = []
+    var tipo = "Sudadera capucha", marca = "", modeloPrenda = "", talla = "", tallaEtiqueta = "", color = "Negro"
+    var nota = "9", estado = "Muy bueno", precio = "", precioOrigen = "", paquete = "Pequeño"
+    var hayMedidas = false, estampada = false
+    var titulo = "", titulos: [String] = [], plantilla = 0, tituloPropio = false, variante = 0
+    var revisar: [String] = [], resumen = "", tipoOpciones: [String] = [], vectorPrenda: [Float] = []
+}
+
+/// Una prenda cuyas fotos ya elegiste: se analiza sola, en orden, mientras eliges las siguientes.
+struct EnPreparacion: Identifiable {
+    enum Fase { case cargando, esperando, analizando, lista, error }
+    let id = UUID()
+    var items: [PhotosPickerItem]
+    var fase = Fase.cargando
+    var fotos: [Foto] = []
+    var estado: EstadoPrenda?
+    var detalle = "Cargando fotos…"
+}
+
+@MainActor
+final class Modelo: ObservableObject {
+    @Published var cuentas: [Cuenta] { didSet { guardarCuentas() } }
+    @Published var elegida: UUID?
+    @Published var fotos: [Foto] = []
+    @Published var tipo = "Sudadera capucha"
+    @Published var marca = ""
+    @Published var modeloPrenda = ""
+    @Published var talla = ""          // en letra: es la que va a Vinted
+    @Published var tallaEtiqueta = ""  // lo que pone la etiqueta («W32 L30», «42», «M»…)
+    @Published var color = "Negro"
+    @Published var nota = "9"  // siempre 9 (petición del usuario, 11-12-2026); lo baja él si la prenda lo merece
+    @Published var estado = "Muy bueno"
+    @Published var precio = ""
+    @Published var precioOrigen = ""
+    @Published var paquete = "Pequeño"
+    @Published var hayMedidas = false
+    @Published var estampada = false  // camisetas: «Camisetas estampadas» o «Camisetas lisas»
+    @Published var titulo = ""
+    @Published var titulos: [String] = []
+    @Published var plantilla = 0
+    @Published var tituloPropio = false  // si escribes el título a mano, se respeta tal cual
+    @Published var variante = 0
+
+    @Published var analizando = false
+    @Published var revisar: [String] = []
+    @Published var resumen = ""
+    @Published var tipoOpciones: [String] = []
+    private var vectorPrenda: [Float] = []
+
+    @Published var trabajando = false    // solo «Comprobar sesión»
+    @Published var mensaje = ""
+    @Published var cola: [Encargo] = []
+    @Published var colaActiva = false     // subiendo la cola: la pantalla de prenda sigue libre
+
+    private var navegadores: [UUID: Navegador] = [:]
+    private var titulosBorradores: [UUID: [String: String]] = [:]  // por cuenta: id del borrador → título
+
+    init() {
+        if let d = UserDefaults.standard.data(forKey: "cuentas"),
+           let c = try? JSONDecoder().decode([Cuenta].self, from: d) {
+            cuentas = c
+        } else {
+            cuentas = []
+        }
+        elegida = cuentas.first?.id
+    }
+
+    private func guardarCuentas() {
+        if let d = try? JSONEncoder().encode(cuentas) { UserDefaults.standard.set(d, forKey: "cuentas") }
+    }
+
+    var cuenta: Cuenta? { cuentas.first { $0.id == elegida } }
+
+    func navegador(_ c: Cuenta) -> Navegador {
+        if let n = navegadores[c.id] { return n }
+        let n = Navegador(almacen: c.almacen)
+        navegadores[c.id] = n
+        return n
+    }
+
+    // MARK: - ficha
+
+    var notaTexto: String {
+        let n = nota.trimmingCharacters(in: .whitespaces)
+        return n.range(of: #"^\d{1,2}([.,]\d)?$"#, options: .regularExpression) != nil ? n + "/10" : n
+    }
+
+    /// «M (W32 L30)»: la letra y, entre paréntesis, lo que pone la etiqueta si es distinto (petición del usuario).
+    var tallaTexto: String {
+        let l = talla.trimmingCharacters(in: .whitespaces).uppercased()
+        let e = tallaEtiqueta.trimmingCharacters(in: .whitespaces)
+        return e.isEmpty || e.uppercased() == l ? l : "\(l) (\(e))"
+    }
+
+    /// La misma plantilla de descripción que usa AutoVinted en el portátil.
+    var descripcion: String {
+        var l = ["📐 Talla \(tallaTexto)", "✅ Estado: \(notaTexto)"]
+        if hayMedidas { l.append("☑️ Medidas en las fotos") }
+        l += ["📌 Descuento por lote. Tienes prendas parecidas en mi armario.", "📦 Envío rápido y bien empaquetado.", "",
+              "Si tienes alguna duda, escríbeme sin compromiso 😊"]
+        return l.joined(separator: "\n")
+    }
+
+    var tipoElegido: TipoPrenda? { Catalogo.actual.tipos.first { $0.nombre == tipo } }
+    var precioNumero: Double? { Double(precio.replacingOccurrences(of: ",", with: ".")) }
+
+    /// Precio con estrategia (petición del usuario, 12-12-2026): los precios redondos terminan en ,95
+    /// (50 → 49,95; 15 → 14,95). Si ya tiene céntimos, se respeta.
+    var precioVinted: Double? {
+        guard let p = precioNumero, p > 0 else { return nil }
+        guard p == p.rounded(), p >= 2 else { return p }
+        return p - 0.05
+    }
+
+    static func euros(_ p: Double) -> String { String(format: "%.2f", p).replacingOccurrences(of: ".", with: ",") }
+
+    var faltan: [String] {
+        var f: [String] = []
+        if cuenta == nil { f.append("cuenta") }
+        if fotos.isEmpty { f.append("fotos") }
+        if titulo.trimmingCharacters(in: .whitespaces).isEmpty { f.append("título") }
+        if talla.trimmingCharacters(in: .whitespaces).isEmpty { f.append("talla") }
+        if nota.trimmingCharacters(in: .whitespaces).isEmpty { f.append("nota") }
+        if (precioNumero ?? 0) <= 0 { f.append("precio") }
+        return f
+    }
+
+    private func ficha() -> [String: Any] {
+        // a Vinted va la letra; en pantalones, si su lista de tallas solo tiene cinturas, se usa la W de la etiqueta
+        let tallaVinted = talla.trimmingCharacters(in: .whitespaces).uppercased()
+        let alternativa = tipoElegido?.talla == "W" ? (Analizador.cinturaW(tallaEtiqueta).map { "W\($0)" } ?? "") : ""
+        // Vinted (12-12-2026) ya no separa camisetas lisas/estampadas ni tipos de camisa: «Camisetas» y «Camisas»
+        let categoria = tipoElegido?.categoria ?? []
+        return ["titulo": titulo.trimmingCharacters(in: .whitespacesAndNewlines), "descripcion": descripcion,
+                "categoria": categoria, "marca": marca.trimmingCharacters(in: .whitespaces),
+                "talla": tallaVinted, "tallaAlt": alternativa, "estado": estado, "colores": [color], "precio": precioVinted ?? 0,
+                "paquete": paquete, "numFotos": fotos.count]
+    }
+
+    // MARK: - fotos
+
+    // MARK: - varias prendas a la vez
+
+    @Published var preparacion: [EnPreparacion] = []
+    private var preparando = false
+
+    /// Eliges las fotos de una prenda y ya puedes elegir las de la siguiente: se cargan y analizan solas, una tras otra,
+    /// y la primera que esté lista se abre en la ficha.
+    func nuevaPrenda(_ items: [PhotosPickerItem]) {
+        guard !items.isEmpty else { return }
+        preparacion.append(EnPreparacion(items: items))
+        mensaje = ""
+        guard !preparando else { return }
+        Task { await prepararPendientes() }
+    }
+
+    private func prepararPendientes() async {
+        preparando = true
+        UIApplication.shared.isIdleTimerDisabled = true
+        while let i = preparacion.firstIndex(where: { $0.fase == .cargando }) {
+            let id = preparacion[i].id
+            var fotosNuevas: [Foto] = []
+            for item in preparacion[i].items {
+                guard let d = try? await item.loadTransferable(type: Data.self), let im = UIImage(data: d),
+                      let derecha = Modelo.reducir(im), let f = Foto(original: derecha) else { continue }
+                fotosNuevas.append(f)
+            }
+            guard let k = preparacion.firstIndex(where: { $0.id == id }) else { continue }
+            preparacion[k].fotos = fotosNuevas
+            preparacion[k].items = []
+            if fotosNuevas.isEmpty {
+                preparacion[k].fase = .error; preparacion[k].detalle = "No se han podido abrir las fotos"; continue
+            }
+            preparacion[k].fase = .analizando
+            preparacion[k].detalle = "Analizando \(fotosNuevas.count) fotos…"
+            let imagenes = fotosNuevas.compactMap { f in f.original.cgImage.map { Imagen(cg: $0) } }
+            let resultado = await Task.detached(priority: .userInitiated) { () -> Result<Propuesta, Error> in
+                Result(catching: { try Analizador.compartido().analizar(imagenes) })
+            }.value
+            guard let k2 = preparacion.firstIndex(where: { $0.id == id }) else { continue }
+            switch resultado {
+            case .success(let p):
+                // se calcula la ficha sin tocar la que estás editando
+                let tuya = estadoActual
+                estadoActual = EstadoPrenda(fotos: fotosNuevas)
+                aplicar(p)
+                preparacion[k2].estado = estadoActual
+                estadoActual = tuya
+                preparacion[k2].fase = .lista
+                preparacion[k2].detalle = String(format: "Lista (%.0f s)", p.segundos)
+            case .failure(let e):
+                preparacion[k2].estado = EstadoPrenda(fotos: fotosNuevas)
+                preparacion[k2].fase = .lista
+                preparacion[k2].detalle = "Sin análisis (\(e.localizedDescription)): rellénala a mano"
+            }
+            if fotos.isEmpty { abrirSiguiente() }
+        }
+        UIApplication.shared.isIdleTimerDisabled = colaActiva
+        preparando = false
+    }
+
+    /// Abre en la ficha una prenda ya analizada (la que eliges, o la primera lista).
+    func abrirSiguiente(_ id: UUID? = nil) {
+        guard let i = preparacion.firstIndex(where: { $0.fase == .lista && (id == nil || $0.id == id) }),
+              let e = preparacion[i].estado else { return }
+        if !fotos.isEmpty { dejarParaLuego() }  // la que estabas editando vuelve a la lista, con tus cambios
+        guard let j = preparacion.firstIndex(where: { $0.id == preparacion[i].id }) else { return }
+        preparacion.remove(at: j)
+        estadoActual = e
+        mensaje = "Revisa la ficha y añádela a la cola."
+    }
+
+    /// Devuelve la prenda de la ficha a «En preparación» tal como la tienes.
+    func dejarParaLuego() {
+        guard !fotos.isEmpty else { return }
+        var p = EnPreparacion(items: [])
+        p.fotos = fotos
+        p.estado = estadoActual
+        p.fase = .lista
+        p.detalle = "Lista · con tus cambios"
+        preparacion.insert(p, at: 0)
+        estadoActual = EstadoPrenda()
+    }
+
+    func quitarDePreparacion(_ id: UUID) {
+        preparacion.removeAll { $0.id == id && $0.fase != .analizando }
+    }
+
+    var estadoActual: EstadoPrenda {
+        get {
+            EstadoPrenda(fotos: fotos, tipo: tipo, marca: marca, modeloPrenda: modeloPrenda, talla: talla, tallaEtiqueta: tallaEtiqueta,
+                         color: color, nota: nota, estado: estado, precio: precio, precioOrigen: precioOrigen, paquete: paquete,
+                         hayMedidas: hayMedidas, estampada: estampada, titulo: titulo, titulos: titulos, plantilla: plantilla,
+                         tituloPropio: tituloPropio, variante: variante, revisar: revisar, resumen: resumen,
+                         tipoOpciones: tipoOpciones, vectorPrenda: vectorPrenda)
+        }
+        set {
+            fotos = newValue.fotos; tipo = newValue.tipo; marca = newValue.marca; modeloPrenda = newValue.modeloPrenda
+            talla = newValue.talla; tallaEtiqueta = newValue.tallaEtiqueta; color = newValue.color; nota = newValue.nota
+            estado = newValue.estado; precio = newValue.precio; precioOrigen = newValue.precioOrigen; paquete = newValue.paquete
+            hayMedidas = newValue.hayMedidas; estampada = newValue.estampada; titulo = newValue.titulo; titulos = newValue.titulos
+            plantilla = newValue.plantilla; tituloPropio = newValue.tituloPropio; variante = newValue.variante
+            revisar = newValue.revisar; resumen = newValue.resumen; tipoOpciones = newValue.tipoOpciones
+            vectorPrenda = newValue.vectorPrenda
+        }
+    }
+
+    /// 2048 px como máximo: igual que la app web. Aplica la orientación de la cámara y quita la ubicación.
+    static func reducir(_ im: UIImage) -> UIImage? {
+        let lado = max(im.size.width, im.size.height)
+        guard lado > 0 else { return nil }
+        let f = min(1, 2048 / lado)
+        let t = CGSize(width: (im.size.width * f).rounded(), height: (im.size.height * f).rounded())
+        let formato = UIGraphicsImageRendererFormat()
+        formato.scale = 1
+        formato.opaque = true
+        return UIGraphicsImageRenderer(size: t, format: formato).image { _ in im.draw(in: CGRect(origin: .zero, size: t)) }
+    }
+
+    // MARK: - análisis en el iPhone
+
+    func analizar() async {
+        guard !fotos.isEmpty else { return }
+        analizando = true
+        mensaje = "Analizando \(fotos.count) fotos en el iPhone…"
+        let imagenes = fotos.compactMap { f in f.original.cgImage.map { Imagen(cg: $0) } }
+        do {
+            let p = try await Task.detached(priority: .userInitiated) {
+                try Analizador.compartido().analizar(imagenes)
+            }.value
+            aplicar(p)
+            mensaje = String(format: "Análisis hecho en %.0f s. Revisa la ficha antes de preparar.", p.segundos)
+        } catch {
+            mensaje = "No he podido analizar las fotos (\(error.localizedDescription)). Rellena la ficha a mano."
+        }
+        analizando = false
+    }
+
+    private func aplicar(_ p: Propuesta) {
+        guard p.orden.count == fotos.count else { return }
+        var nuevas: [Foto] = []
+        for i in p.orden {
+            // solo giros de 90°: nunca se recorta ni se amplía la foto (el enderezado fino recortaba y parecía un zoom;
+            // el usuario no lo quiere, 13-12-2026)
+            var f = fotos[i].girada(p.giros[i], inclinacion: 0)
+            f.vista = p.vistas[i]
+            f.lectura = p.lecturas[i]
+            nuevas.append(f)
+        }
+        fotos = nuevas
+        if let t = p.tipo { tipo = t }
+        tipoOpciones = p.tipoOpciones.map(\.nombre)
+        marca = p.marca
+        modeloPrenda = p.modelo
+        talla = p.talla
+        tallaEtiqueta = p.tallaEtiqueta
+        if !p.color.isEmpty { color = p.color }
+        hayMedidas = p.hayMedidas
+        estampada = p.estampada
+        vectorPrenda = p.vectorPrenda
+        nota = "9"
+        estado = "Muy bueno"
+        paquete = "Pequeño"
+        variante = 0
+        tituloPropio = false
+        precio = ""
+        precioOrigen = ""
+        recalcular()
+        revisar = ["tipo", "marca", "modelo", "talla", "color", "portada", "paquete"].compactMap { p.revisar[$0] }
+        resumen = [p.marcaOrigen.isEmpty ? nil : "Marca: \(p.marcaOrigen)",
+                   p.tipoSeguro ? "Tipo seguro" : "Tipo por revisar"].compactMap { $0 }.joined(separator: " · ")
+    }
+
+    /// Título y precio según la ficha actual. Lo que escribes tú (título o precio) no se toca.
+    func recalcular() {
+        // solo tus títulos de la academia: sin añadir cortes ni otros detalles
+        titulos = Titulos.variantes(tipo: tipo, marca: marca, modelo: modeloPrenda, talla: talla + " " + tallaEtiqueta, colores: [color], corte: nil)
+        if !tituloPropio, !titulos.isEmpty {
+            // el 1.º título de la academia, salvo que la prenda encaje claramente mejor con otro de ellos
+            let academia = Datos.actual.plantillas[tipo] ?? []
+            let k = vectorPrenda.isEmpty ? 0 :
+                ((try? Analizador.compartido())?.plantillaPreferida(tipo: tipo, vector: vectorPrenda) ?? 0)
+            var i = 0
+            if academia.indices.contains(k) {
+                let t = Titulos.adaptar(academia[k], tipo: tipo, marca: marca, modelo: modeloPrenda, talla: talla + " " + tallaEtiqueta,
+                                        colores: [color], corte: nil)
+                i = titulos.firstIndex(of: t) ?? 0
+            }
+            plantilla = i
+            titulo = titulos[i]
+        }
+        if precioOrigen != "Puesto por ti" {
+            let (p, origen) = Titulos.precio(tipo: tipo, marca: marca)
+            precio = p >= 2 ? Modelo.euros(Double(p) - 0.05) : String(p)  // 15 → 14,95
+            precioOrigen = "Orientativo: " + origen
+        }
+    }
+
+    func usarPlantilla(_ i: Int) {
+        guard titulos.indices.contains(i) else { return }
+        plantilla = i
+        tituloPropio = false
+        titulo = titulos[i]
+    }
+
+    func otraVersion() {
+        guard !titulos.isEmpty else { return }
+        usarPlantilla((plantilla + 1) % titulos.count)
+    }
+
+    func girar(_ id: UUID, _ grados: Int) {
+        guard let i = fotos.firstIndex(where: { $0.id == id }) else { return }
+        invalidar()
+        fotos[i] = fotos[i].girada(fotos[i].giro + grados)
+    }
+
+    func quitarInclinacion(_ id: UUID) {
+        guard let i = fotos.firstIndex(where: { $0.id == id }) else { return }
+        fotos[i] = fotos[i].girada(fotos[i].giro, inclinacion: 0)
+    }
+
+    func hacerPortada(_ id: UUID) {
+        guard let i = fotos.firstIndex(where: { $0.id == id }), i > 0 else { return }
+        invalidar()
+        fotos.insert(fotos.remove(at: i), at: 0)
+    }
+
+    func alFinal(_ id: UUID) {
+        guard let i = fotos.firstIndex(where: { $0.id == id }) else { return }
+        invalidar()
+        fotos.append(fotos.remove(at: i))
+    }
+
+    // MARK: - cola de prendas
+
+    /// Ya no hay que «preparar» antes de añadir: se conserva por compatibilidad con las vistas.
+    func invalidar() {}
+
+    /// Guarda una copia de la prenda tal como está (fotos, ficha, cuenta) y deja la pantalla libre para la siguiente.
+    func anadirACola() {
+        guard let c = cuenta, faltan.isEmpty, !fotos.isEmpty else { return }
+        let f = ficha()
+        cola.append(Encargo(cuenta: c, ficha: f, fotos: fotos.map(\.jpeg), portada: fotos[0].imagen,
+                            titulo: f["titulo"] as? String ?? "", talla: talla))
+        limpiarPrenda()
+        mensaje = "Añadida a la cola."
+        abrirSiguiente()
+        if fotos.isEmpty { mensaje = preparacion.isEmpty ? "Añadida a la cola. Elige las fotos de la siguiente prenda."
+                                                         : "Añadida a la cola. La siguiente se abrirá en cuanto esté analizada." }
+    }
+
+    func limpiarPrenda() {
+        fotos = []; revisar = []; resumen = ""; tipoOpciones = []; vectorPrenda = []
+        marca = ""; modeloPrenda = ""; talla = ""; tallaEtiqueta = ""; titulo = ""; titulos = []
+        tituloPropio = false; precio = ""; precioOrigen = ""; nota = "9"; estado = "Muy bueno"; paquete = "Pequeño"
+    }
+
+    func quitarDeCola(_ id: UUID) {
+        cola.removeAll { $0.id == id && $0.estado != .subiendo }
+    }
+
+    func limpiarHechas() { cola.removeAll { $0.estado == .guardado } }
+
+    var pendientes: [Encargo] { cola.filter { $0.estado == .pendiente || $0.estado == .error } }
+
+    /// Tu único toque: autoriza guardar en borradores todas las prendas pendientes de la cola.
+    /// Cada una se rellena y se comprueba campo por campo; si algo no coincide, esa no se guarda.
+    func subirCola() {
+        for i in cola.indices where cola[i].estado == .pendiente || cola[i].estado == .error {
+            cola[i].estado = .autorizado
+            cola[i].detalle = "En espera"
+            cola[i].pasos = []
+        }
+        guard !colaActiva else { return }
+        Task { await procesarCola() }
+    }
+
+    private func procesarCola() async {
+        colaActiva = true
+        UIApplication.shared.isIdleTimerDisabled = true  // que no se apague la pantalla a mitad
+        while let i = cola.firstIndex(where: { $0.estado == .autorizado }) {
+            let id = cola[i].id
+            cola[i].estado = .subiendo
+            cola[i].detalle = "Subiendo…"
+            let anotar: (String, Bool, String) -> Void = { [weak self] n, ok, d in
+                guard let self, let k = self.cola.firstIndex(where: { $0.id == id }) else { return }
+                self.cola[k].pasos.append(Paso(nombre: n, ok: ok, detalle: d))
+            }
+            do {
+                let borrador = try await subir(cola[i], anotar)
+                if let k = cola.firstIndex(where: { $0.id == id }) {
+                    cola[k].estado = .guardado
+                    cola[k].detalle = "Borrador \(borrador) guardado"
+                }
+            } catch {
+                let f = error as? Fallo
+                anotar(f?.paso ?? "Error", false, f?.texto ?? error.localizedDescription)
+                if let k = cola.firstIndex(where: { $0.id == id }) {
+                    cola[k].estado = .error
+                    cola[k].detalle = f?.localizedDescription ?? error.localizedDescription
+                }
+            }
+        }
+        UIApplication.shared.isIdleTimerDisabled = false
+        colaActiva = false
+        let hechas = cola.filter { $0.estado == .guardado }.count, mal = cola.filter { $0.estado == .error }.count
+        mensaje = mal == 0 ? "Cola terminada: \(hechas) en borradores." : "Cola terminada: \(hechas) guardadas, \(mal) con problemas (míralas en la cola)."
+    }
+
+    /// Una prenda: cuenta correcta → sin duplicados → formulario → comprobación → «Guardar borrador» → confirmar en el perfil.
+    private func subir(_ e: Encargo, _ anotar: @escaping (String, Bool, String) -> Void) async throws -> String {
+        let c = e.cuenta, f = e.ficha
+        let n = navegador(c)
+        let miembro = try await comprobarCuenta(c, n)
+        anotar("Cuenta", true, c.nombre)
+        // duplicados: títulos de los borradores (se recuerdan para no abrirlos cada vez)
+        let previos = try await n.borradores(de: miembro)
+        var conocidos = titulosBorradores[c.id] ?? [:]
+        for id in previos where conocidos[id] == nil {
+            conocidos[id] = try await n.datosBorrador(id)["titulo"] as? String ?? ""
+        }
+        titulosBorradores[c.id] = conocidos
+        if let d = previos.first(where: { conocidos[$0] == e.titulo }) {
+            throw Fallo(paso: "Buscar duplicados", texto: "ya existe un borrador con ese título (\(d)). No he guardado otro.")
+        }
+        anotar("Sin duplicados", true, "\(previos.count) borradores revisados")
+        let est = try await n.ir("/items/new", paso: "Abrir «Subir artículo»")
+        guard est["formulario"] as? Bool == true else {
+            throw Fallo(paso: "Abrir «Subir artículo»", texto: "el formulario no aparece (\(est["url"] as? String ?? ""))")
+        }
+        for (i, jpeg) in e.fotos.enumerated() {
+            _ = try await n.js("return AV.foto(datos, nombre)",
+                               ["datos": jpeg.base64EncodedString(), "nombre": String(format: "%02d.jpg", i + 1)],
+                               paso: "Pasar la foto \(i + 1)")
+        }
+        guard let r = try await n.js("return await AV.rellenar(f)", ["f": f], paso: "Rellenar", limite: 180) as? [String: Any] else {
+            throw Fallo(paso: "Rellenar", texto: "Vinted no ha respondido")
+        }
+        for p in r["pasos"] as? [[String: Any]] ?? [] {
+            anotar(p["nombre"] as? String ?? "", p["ok"] as? Bool ?? false, p["detalle"] as? String ?? "")
+        }
+        try await n.revisar(paso: "Después de rellenar")
+        let fallos = r["fallos"] as? [String] ?? ["no se pudo comprobar"]
+        guard fallos.isEmpty else {
+            throw Fallo(paso: "Comprobar el formulario", texto: "no quedó bien: " + fallos.joined(separator: ", ") + ". No he guardado esta.")
+        }
+        // autorizado por tu toque en «Subir a borradores»: se pulsa una sola vez
+        _ = try await n.js("return AV.guardarBorrador(f)", ["f": f], paso: "Pulsar «Guardar borrador»")
+        anotar("«Guardar borrador» pulsado", true, "")
+        var espera = 0  // Vinted sale del formulario cuando ha guardado
+        while (n.web.url?.path ?? "").hasPrefix("/items/new") && espera < 60 {
+            try await n.pausa(0.5)
+            espera += 1
+        }
+        if (n.web.url?.path ?? "").hasPrefix("/items/new") {
+            try await n.revisar(paso: "Esperar a Vinted")
+            throw Fallo(paso: "Esperar a Vinted", texto: "sigue en el formulario 30 segundos después. Mira la pestaña Vinted antes de reintentar.")
+        }
+        try await n.pausa(2)
+        for _ in 0..<3 {
+            let nuevos = try await n.borradores(de: miembro).subtracting(previos)
+            for id in nuevos {
+                let d = try await n.datosBorrador(id)
+                titulosBorradores[c.id, default: [:]][id] = d["titulo"] as? String ?? ""
+                if d["titulo"] as? String == e.titulo, d["fotos"] as? Int == f["numFotos"] as? Int {
+                    anotar("Borrador confirmado", true, id)
+                    return id
+                }
+            }
+            try await n.pausa(4)
+        }
+        throw Fallo(paso: "Confirmar en el perfil", texto: "Vinted salió del formulario, pero no encuentro el borrador. Míralo en tu perfil antes de reintentar.")
+    }
+
+    private func comprobarCuenta(_ c: Cuenta, _ n: Navegador) async throws -> String {
+        let (usuario, id) = try await n.cuentaAbierta()
+        guard usuario.lowercased() == c.nombre.lowercased() else {
+            throw Fallo(paso: "Comprobar la cuenta", texto: "está abierta la sesión de «\(usuario)» y esperaba «\(c.nombre)». No he hecho nada.")
+        }
+        return id
+    }
+
+    func comprobarSesion() async {
+        guard let c = cuenta, !colaActiva else { return }
+        trabajando = true
+        mensaje = "Comprobando \(c.nombre)…"
+        do {
+            _ = try await comprobarCuenta(c, navegador(c))
+            mensaje = "Sesión correcta: \(c.nombre)"
+        } catch {
+            mensaje = error.localizedDescription
+        }
+        trabajando = false
+    }
+}
+
+/// Una prenda en la cola: copia de la ficha y de las fotos en el momento de añadirla.
+struct Encargo: Identifiable {
+    enum Estado { case pendiente, autorizado, subiendo, guardado, error }
+    let id = UUID()
+    let cuenta: Cuenta
+    let ficha: [String: Any]
+    let fotos: [Data]
+    let portada: UIImage
+    let titulo: String
+    let talla: String
+    var estado = Estado.pendiente
+    var detalle = "Pendiente"
+    var pasos: [Paso] = []
+}

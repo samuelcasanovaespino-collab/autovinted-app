@@ -1,0 +1,262 @@
+{
+ "tipos": [
+  {
+   "nombre": "Chinos",
+   "categoria": [
+    "Hombre",
+    "Ropa",
+    "Pantalones",
+    "Chinos"
+   ],
+   "talla": "W"
+  },
+  {
+   "nombre": "Vaqueros anchos",
+   "categoria": [
+    "Hombre",
+    "Ropa",
+    "Pantalones",
+    "Pantalones anchos"
+   ],
+   "talla": "W"
+  },
+  {
+   "nombre": "Vaqueros rectos",
+   "categoria": [
+    "Hombre",
+    "Ropa",
+    "Vaqueros",
+    "Vaqueros rectos"
+   ],
+   "talla": "W"
+  },
+  {
+   "nombre": "Chándal",
+   "categoria": [
+    "Hombre",
+    "Ropa",
+    "Pantalones",
+    "Pantalones anchos"
+   ],
+   "talla": "L"
+  },
+  {
+   "nombre": "Cargo militar",
+   "categoria": [
+    "Hombre",
+    "Ropa",
+    "Pantalones",
+    "Pantalones anchos"
+   ],
+   "talla": "W"
+  },
+  {
+   "nombre": "Pantalón de traje",
+   "categoria": [
+    "Hombre",
+    "Ropa",
+    "Trajes y blazers",
+    "Pantalones de traje"
+   ],
+   "talla": "W"
+  },
+  {
+   "nombre": "Polo",
+   "categoria": [
+    "Hombre",
+    "Ropa",
+    "Camisetas y camisas",
+    "Polos"
+   ],
+   "talla": "L"
+  },
+  {
+   "nombre": "Camiseta",
+   "categoria": [
+    "Hombre",
+    "Ropa",
+    "Camisetas y camisas",
+    "Camisetas"
+   ],
+   "talla": "L"
+  },
+  {
+   "nombre": "Camisa lisa",
+   "categoria": [
+    "Hombre",
+    "Ropa",
+    "Camisetas y camisas",
+    "Camisas"
+   ],
+   "talla": "L"
+  },
+  {
+   "nombre": "Camisa cuadros",
+   "categoria": [
+    "Hombre",
+    "Ropa",
+    "Camisetas y camisas",
+    "Camisas"
+   ],
+   "talla": "L"
+  },
+  {
+   "nombre": "Camisa manga larga",
+   "categoria": [
+    "Hombre",
+    "Ropa",
+    "Camisetas y camisas",
+    "Camisas"
+   ],
+   "talla": "L"
+  },
+  {
+   "nombre": "Jersey",
+   "categoria": [
+    "Hombre",
+    "Ropa",
+    "Jerséis y sudaderas",
+    "Jerséis"
+   ],
+   "talla": "L"
+  },
+  {
+   "nombre": "Cárdigan",
+   "categoria": [
+    "Hombre",
+    "Ropa",
+    "Jerséis y sudaderas",
+    "Cárdigan"
+   ],
+   "talla": "L"
+  },
+  {
+   "nombre": "Sudadera capucha",
+   "categoria": [
+    "Hombre",
+    "Ropa",
+    "Jerséis y sudaderas",
+    "Sudaderas y sudaderas con capucha"
+   ],
+   "talla": "L"
+  },
+  {
+   "nombre": "Track jacket",
+   "categoria": [
+    "Hombre",
+    "Ropa",
+    "Abrigos y chaquetas",
+    "Chaquetas",
+    "Cortavientos"
+   ],
+   "talla": "L"
+  },
+  {
+   "nombre": "Crazy jacket",
+   "categoria": [
+    "Hombre",
+    "Ropa",
+    "Abrigos y chaquetas",
+    "Chaquetas",
+    "Cortavientos"
+   ],
+   "talla": "L"
+  },
+  {
+   "nombre": "Chaquetón acolchado",
+   "categoria": [
+    "Hombre",
+    "Ropa",
+    "Abrigos y chaquetas",
+    "Chaquetas",
+    "Chaquetas acolchadas"
+   ],
+   "talla": "L"
+  },
+  {
+   "nombre": "Chaleco",
+   "categoria": [
+    "Hombre",
+    "Ropa",
+    "Abrigos y chaquetas",
+    "Chalecos"
+   ],
+   "talla": "L"
+  },
+  {
+   "nombre": "Chaqueta de cuero",
+   "categoria": [
+    "Hombre",
+    "Ropa",
+    "Abrigos y chaquetas",
+    "Chaquetas",
+    "Chaquetas bomber"
+   ],
+   "talla": "L"
+  },
+  {
+   "nombre": "Cazadora vaquera",
+   "categoria": [
+    "Hombre",
+    "Ropa",
+    "Abrigos y chaquetas",
+    "Chaquetas",
+    "Cazadoras vaqueras"
+   ],
+   "talla": "L"
+  },
+  {
+   "nombre": "Parka",
+   "categoria": [
+    "Hombre",
+    "Ropa",
+    "Abrigos y chaquetas",
+    "Abrigos",
+    "Parkas"
+   ],
+   "talla": "L"
+  },
+  {
+   "nombre": "Blazer",
+   "categoria": [
+    "Hombre",
+    "Ropa",
+    "Trajes y blazers",
+    "Blazers"
+   ],
+   "talla": "L"
+  }
+ ],
+ "estados": [
+  "Nuevo con etiquetas",
+  "Nuevo sin etiquetas",
+  "Muy bueno",
+  "Bueno",
+  "Satisfactorio"
+ ],
+ "colores": [
+  "Negro",
+  "Gris",
+  "Blanco",
+  "Crema",
+  "Beige",
+  "Caqui",
+  "Marrón",
+  "Azul",
+  "Azul marino",
+  "Azul claro",
+  "Verde",
+  "Rojo",
+  "Burdeos",
+  "Rosa",
+  "Morado",
+  "Amarillo",
+  "Naranja",
+  "Varios"
+ ],
+ "paquetes": [
+  "Pequeño",
+  "Mediano",
+  "Grande"
+ ]
+}
