@@ -243,6 +243,17 @@ struct PantallaPrenda: View {
                         Text("Otras opciones: " + m.tipoOpciones.filter { $0 != m.tipo }.joined(separator: ", "))
                             .font(.footnote).foregroundStyle(.secondary)
                     }
+                    if m.esVaquero {
+                        Picker("Corte", selection: Binding(get: { m.corte }, set: { m.elegirCorte($0) })) {
+                            Text("Skinny").tag("Skinny")
+                            Text("Slim").tag("Slim")
+                            Text("Baggy").tag("Baggy")
+                        }
+                        .pickerStyle(.segmented)
+                        Text(m.corte.isEmpty ? "Elige el corte: la foto desde abajo no basta para saberlo."
+                                             : "Corte \(m.corte)" + (m.corte == "Baggy" ? ": títulos de vaqueros anchos" : ": títulos de vaqueros rectos con «\(m.corte)»"))
+                            .font(.footnote).foregroundStyle(m.corte.isEmpty ? .orange : .secondary)
+                    }
                     TextField("Marca (vacío: sin marca)", text: $m.marca)
                     TextField("Modelo (solo si lo pone la etiqueta)", text: $m.modeloPrenda)
                     TextField("Talla en letra (S, M, L…)", text: $m.talla).textInputAutocapitalization(.characters)

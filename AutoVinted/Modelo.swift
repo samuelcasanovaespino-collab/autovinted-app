@@ -72,7 +72,7 @@ struct EstadoPrenda {
     var fotos: [Foto] = []
     var tipo = "Sudadera capucha", marca = "", modeloPrenda = "", talla = "", tallaEtiqueta = "", color = "Negro"
     var nota = "9", estado = "Muy bueno", precio = "", precioOrigen = "", paquete = "Pequeño"
-    var hayMedidas = false, estampada = false
+    var hayMedidas = false, estampada = false, corte = ""
     var titulo = "", titulos: [String] = [], plantilla = 0, tituloPropio = false, variante = 0
     var revisar: [String] = [], resumen = "", tipoOpciones: [String] = [], vectorPrenda: [Float] = []
 }
@@ -105,6 +105,7 @@ final class Modelo: ObservableObject {
     @Published var precioOrigen = ""
     @Published var paquete = "Pequeño"
     @Published var hayMedidas = false
+    @Published var corte = ""  // vaqueros: «Skinny», «Slim» o «Baggy» (lo confirmas tú)
     @Published var estampada = false  // camisetas: «Camisetas estampadas» o «Camisetas lisas»
     @Published var titulo = ""
     @Published var titulos: [String] = []
@@ -172,6 +173,16 @@ final class Modelo: ObservableObject {
         return l.joined(separator: "\n")
     }
 
+    var esVaquero: Bool { tipo.hasPrefix("Vaqueros") }
+
+    /// Eliges el corte: Baggy usa los títulos de vaqueros anchos; Slim y Skinny, los de rectos con ese corte.
+    func elegirCorte(_ c: String) {
+        corte = c
+        tipo = c == "Baggy" ? "Vaqueros anchos" : "Vaqueros rectos"
+        tituloPropio = false
+        recalcular()
+    }
+
     var tipoElegido: TipoPrenda? { Catalogo.actual.tipos.first { $0.nombre == tipo } }
     var precioNumero: Double? { Double(precio.replacingOccurrences(of: ",", with: ".")) }
 
@@ -193,6 +204,7 @@ final class Modelo: ObservableObject {
         if talla.trimmingCharacters(in: .whitespaces).isEmpty { f.append("talla") }
         if nota.trimmingCharacters(in: .whitespaces).isEmpty { f.append("nota") }
         if (precioNumero ?? 0) <= 0 { f.append("precio") }
+        if esVaquero && corte.isEmpty { f.append("corte (Skinny, Slim o Baggy)") }
         return f
     }
 
@@ -301,7 +313,7 @@ final class Modelo: ObservableObject {
         get {
             EstadoPrenda(fotos: fotos, tipo: tipo, marca: marca, modeloPrenda: modeloPrenda, talla: talla, tallaEtiqueta: tallaEtiqueta,
                          color: color, nota: nota, estado: estado, precio: precio, precioOrigen: precioOrigen, paquete: paquete,
-                         hayMedidas: hayMedidas, estampada: estampada, titulo: titulo, titulos: titulos, plantilla: plantilla,
+                         hayMedidas: hayMedidas, estampada: estampada, corte: corte, titulo: titulo, titulos: titulos, plantilla: plantilla,
                          tituloPropio: tituloPropio, variante: variante, revisar: revisar, resumen: resumen,
                          tipoOpciones: tipoOpciones, vectorPrenda: vectorPrenda)
         }
@@ -309,7 +321,7 @@ final class Modelo: ObservableObject {
             fotos = newValue.fotos; tipo = newValue.tipo; marca = newValue.marca; modeloPrenda = newValue.modeloPrenda
             talla = newValue.talla; tallaEtiqueta = newValue.tallaEtiqueta; color = newValue.color; nota = newValue.nota
             estado = newValue.estado; precio = newValue.precio; precioOrigen = newValue.precioOrigen; paquete = newValue.paquete
-            hayMedidas = newValue.hayMedidas; estampada = newValue.estampada; titulo = newValue.titulo; titulos = newValue.titulos
+            hayMedidas = newValue.hayMedidas; estampada = newValue.estampada; corte = newValue.corte; titulo = newValue.titulo; titulos = newValue.titulos
             plantilla = newValue.plantilla; tituloPropio = newValue.tituloPropio; variante = newValue.variante
             revisar = newValue.revisar; resumen = newValue.resumen; tipoOpciones = newValue.tipoOpciones
             vectorPrenda = newValue.vectorPrenda
@@ -368,6 +380,10 @@ final class Modelo: ObservableObject {
         if !p.color.isEmpty { color = p.color }
         hayMedidas = p.hayMedidas
         estampada = p.estampada
+        // corte de vaqueros: solo se propone si lo pone la etiqueta («slim fit», «skinny»…); si no, lo eliges tú
+        // (tus fotos desde abajo hacen que cualquier vaquero parezca ancho)
+        corte = p.corte ?? ""  // de las medidas de la cinta o la etiqueta; si hay duda, vacío y lo eliges tú
+        if esVaquero && !corte.isEmpty { tipo = corte == "Baggy" ? "Vaqueros anchos" : "Vaqueros rectos" }
         vectorPrenda = p.vectorPrenda
         nota = "9"
         estado = "Muy bueno"
@@ -377,7 +393,7 @@ final class Modelo: ObservableObject {
         precio = ""
         precioOrigen = ""
         recalcular()
-        revisar = ["tipo", "marca", "modelo", "talla", "color", "portada", "paquete"].compactMap { p.revisar[$0] }
+        revisar = ["tipo", "marca", "modelo", "talla", "corte", "color", "portada", "paquete"].compactMap { p.revisar[$0] }
         resumen = [p.marcaOrigen.isEmpty ? nil : "Marca: \(p.marcaOrigen)",
                    p.tipoSeguro ? "Tipo seguro" : "Tipo por revisar"].compactMap { $0 }.joined(separator: " · ")
     }
@@ -385,7 +401,7 @@ final class Modelo: ObservableObject {
     /// Título y precio según la ficha actual. Lo que escribes tú (título o precio) no se toca.
     func recalcular() {
         // solo tus títulos de la academia: sin añadir cortes ni otros detalles
-        titulos = Titulos.variantes(tipo: tipo, marca: marca, modelo: modeloPrenda, talla: talla + " " + tallaEtiqueta, colores: [color], corte: nil)
+        titulos = Titulos.variantes(tipo: tipo, marca: marca, modelo: modeloPrenda, talla: talla + " " + tallaEtiqueta, colores: [color], corte: esVaquero ? corte : nil)
         if !tituloPropio, !titulos.isEmpty {
             // el 1.º título de la academia, salvo que la prenda encaje claramente mejor con otro de ellos
             let academia = Datos.actual.plantillas[tipo] ?? []
@@ -395,7 +411,7 @@ final class Modelo: ObservableObject {
             var i = 0
             if academia.indices.contains(k) {
                 let t = Titulos.adaptar(academia[k], tipo: tipo, marca: marca, modelo: modeloPrenda, talla: talla + " " + tallaEtiqueta,
-                                        colores: [color], corte: nil)
+                                        colores: [color], corte: esVaquero ? corte : nil)
                 i = titulos.firstIndex(of: t) ?? 0
             }
             plantilla = i
@@ -464,7 +480,7 @@ final class Modelo: ObservableObject {
     func limpiarPrenda() {
         fotos = []; revisar = []; resumen = ""; tipoOpciones = []; vectorPrenda = []
         marca = ""; modeloPrenda = ""; talla = ""; tallaEtiqueta = ""; titulo = ""; titulos = []
-        tituloPropio = false; precio = ""; precioOrigen = ""; nota = "9"; estado = "Muy bueno"; paquete = "Pequeño"
+        tituloPropio = false; corte = ""; precio = ""; precioOrigen = ""; nota = "9"; estado = "Muy bueno"; paquete = "Pequeño"
     }
 
     func quitarDeCola(_ id: UUID) {

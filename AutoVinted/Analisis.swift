@@ -35,6 +35,9 @@ struct Propuesta: Sendable {
     var estampada = false          // camisetas: con logo o dibujo grande (categoría «Camisetas estampadas»)
     var vectorPrenda: [Float] = [] // media de las fotos generales: para ver qué título de la academia encaja mejor
     var corteEtiqueta: String?     // lo que pone la etiqueta sobre el corte (no se usa en el título)
+    var corte: String?             // vaqueros: «Skinny», «Slim» o «Baggy» si está claro (medidas de la cinta o etiqueta)
+    var corteMotivo = ""
+    var medidas: [String: Double] = [:]
     var revisar: [String: String] = [:]
     var lecturas: [String] = []    // texto leído en cada foto, para poder comprobar de dónde sale cada dato
     var segundos = 0.0
@@ -784,6 +787,16 @@ final class Analizador: @unchecked Sendable {
             for par in datos.palabrasCorte where par.count == 2 {
                 if RX.buscar(par[0], todo, .caseInsensitive) != nil { p.corteEtiqueta = par[1]; break }
             }
+        }
+        // vaqueros: se lee la cinta de cada foto de medida (en tu orden) y el corte sale de las medidas
+        if (p.tipo ?? "").hasPrefix("Vaqueros") {
+            let lecturas = fotos.indices.filter { vistas[$0] == "medida" }.map { Cinta.leer(fotos[$0].cg) }
+            p.medidas = Cinta.asignar(lecturas)
+            let c = Cinta.corte(medidas: p.medidas, tallaEtiqueta: p.tallaEtiqueta, corteEtiqueta: p.corteEtiqueta,
+                                marca: p.marca, modelo: p.modelo)
+            p.corte = c.corte
+            p.corteMotivo = c.motivo
+            if c.corte == nil { revisar["corte"] = c.motivo.isEmpty ? "No se leen las medidas: elige el corte" : c.motivo }
         }
         if p.tipo == "Chaquetón acolchado" || p.tipo == "Parka" {
             revisar["paquete"] = "Paquete Pequeño: comprueba que cabe"

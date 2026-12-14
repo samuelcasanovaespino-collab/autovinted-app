@@ -83,8 +83,39 @@ enum Titulos {
         RX.cambiar(#"(?<![\w'])"# + patron + #"(?![\w'])"#, texto, " ", .caseInsensitive)
     }
 
+    /// El título de la academia TAL CUAL (14-12-2026): solo se cambia la marca de ejemplo por la tuya (y su número de
+    /// modelo, p. ej. «501», por el de tu prenda si lo tiene). Se deja todo lo demás, también lo que no se comprueba
+    /// (décadas, Made in…). En vaqueros, el corte que eliges: «Super Baggy» → «Slim» o «Skinny».
     static func adaptar(_ plantilla: String, tipo: String, marca: String, modelo: String, talla: String,
                         colores: [String], corte: String?) -> String {
+        var texto = " " + plantilla + " "
+        for m in datos.marcasEjemplo.sorted(by: { $0.count > $1.count }) {
+            texto = quitar(texto, NSRegularExpression.escapedPattern(for: m))
+        }
+        texto = RX.cambiar(#"(?<![\w'])\d{3}(?![\w'])"#, texto, " ")  // 501, 505… son modelos de la marca de ejemplo
+        for p in datos.quitarTipo[tipo] ?? [] { texto = quitar(texto, p) }  // camisetas: sin «Button Down»
+        if let c = corte, c == "Slim" || c == "Skinny" {
+            var cambiado = false
+            for p in ["super baggy", "baggy", "wide leg"] where !cambiado {
+                if RX.buscar(#"(?<![\w'])"# + p + #"(?![\w'])"#, texto, .caseInsensitive) != nil {
+                    texto = RX.cambiar(#"(?<![\w'])"# + p + #"(?![\w'])"#, texto, " \(c) ", .caseInsensitive)
+                    cambiado = true
+                }
+            }
+            if !cambiado { texto = " \(c) " + texto }
+        }
+        let laMarca = marca.replacingOccurrences(of: "Levi's", with: "Levis")
+        let cabeza = "\(laMarca) \(modelo)".split(whereSeparator: \.isWhitespace).map(String.init)
+        var resto = texto.split(whereSeparator: \.isWhitespace).map(String.init)
+        // si la plantilla empieza con su corte («Slim» puesto arriba), va detrás de la marca
+        let enCabeza = Set(cabeza.map { $0.lowercased() })
+        resto.removeAll { enCabeza.contains($0.lowercased()) }
+        return (cabeza + resto).joined(separator: " ")
+    }
+
+    /// Versión anterior (quitaba lo que no se puede comprobar y añadía estilos): ya no se usa.
+    static func adaptarAntiguo(_ plantilla: String, tipo: String, marca: String, modelo: String, talla: String,
+                               colores: [String], corte: String?) -> String {
         let t = datos.tipos[tipo]
         var texto = " " + plantilla + " "
         for m in datos.marcasEjemplo.sorted(by: { $0.count > $1.count }) {
