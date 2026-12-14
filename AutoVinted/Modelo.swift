@@ -389,8 +389,9 @@ final class Modelo: ObservableObject {
         if !tituloPropio, !titulos.isEmpty {
             // el 1.º título de la academia, salvo que la prenda encaje claramente mejor con otro de ellos
             let academia = Datos.actual.plantillas[tipo] ?? []
-            let k = vectorPrenda.isEmpty ? 0 :
-                ((try? Analizador.compartido())?.plantillaPreferida(tipo: tipo, vector: vectorPrenda) ?? 0)
+            // SIEMPRE el 1.º título ganador de la academia para ese tipo (14-12-2026: la visión elegía otro y salía
+            // un título que no era el mejor). Los demás de la academia quedan como «Otra versión».
+            let k = 0
             var i = 0
             if academia.indices.contains(k) {
                 let t = Titulos.adaptar(academia[k], tipo: tipo, marca: marca, modelo: modeloPrenda, talla: talla + " " + tallaEtiqueta,

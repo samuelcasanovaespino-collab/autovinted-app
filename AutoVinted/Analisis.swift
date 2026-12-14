@@ -788,15 +788,8 @@ final class Analizador: @unchecked Sendable {
         if p.tipo == "Chaquetón acolchado" || p.tipo == "Parka" {
             revisar["paquete"] = "Paquete Pequeño: comprueba que cabe"
         }
-        // 7) orden: portada (prenda entera) → resto en tu orden → etiquetas → medidas
-        let portada = vistas[0] == "general" ? 0 : (vistas.firstIndex(of: "general") ?? 0)
-        let resto = vistas.indices.filter { $0 != portada }
-        let otras = resto.filter { vistas[$0] != "etiqueta" && vistas[$0] != "medida" }
-        let etiquetas = resto.filter { vistas[$0] == "etiqueta" }
-            .sorted { ((textos[$0] ?? "").count > 12 ? 1 : 0, $0) < ((textos[$1] ?? "").count > 12 ? 1 : 0, $1) }
-        let cintas = resto.filter { vistas[$0] == "medida" }
-        if portada != 0 { revisar["portada"] = "La primera foto no parece la prenda entera: he puesto otra de portada" }
-        p.orden = [portada] + otras + etiquetas + cintas
+        // 7) orden: SIEMPRE el tuyo, tal cual eliges las fotos (14-12-2026). Nunca se reordena.
+        p.orden = Array(fotos.indices)
         p.giros = giros
         p.inclinaciones = inclinaciones
         p.vistas = vistas
