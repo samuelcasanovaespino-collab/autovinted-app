@@ -389,10 +389,9 @@ final class Modelo: ObservableObject {
         if !tituloPropio, !titulos.isEmpty {
             // el 1.º título de la academia, salvo que la prenda encaje claramente mejor con otro de ellos
             let academia = Datos.actual.plantillas[tipo] ?? []
-            // solo los títulos ganadores de la academia del tipo; primero, el que más encaja con lo que se ve en las
-            // fotos (14-12-2026). Los otros quedan en «Otra versión».
-            let k = vectorPrenda.isEmpty ? 0 :
-                ((try? Analizador.compartido())?.plantillaPreferida(tipo: tipo, vector: vectorPrenda) ?? 0)
+            // solo los títulos ganadores de la academia del tipo y EN SU ORDEN, tal cual (14-12-2026): primero el 1.º;
+            // «Otra versión» pasa al 2.º y al 3.º. La app no elige ni reordena.
+            let k = 0
             var i = 0
             if academia.indices.contains(k) {
                 let t = Titulos.adaptar(academia[k], tipo: tipo, marca: marca, modelo: modeloPrenda, talla: talla + " " + tallaEtiqueta,
