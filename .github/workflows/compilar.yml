@@ -33,7 +33,7 @@ jobs:
           retention-days: 3
   ipa:
     needs: modelo
-    runs-on: macos-26-intel  # los Mac arm64 (macos-latest) estaban sin capacidad el 10-12-2026
+    runs-on: macos-15  # 14-12-2026: macos-26-intel no encontraba Mac libre; antes (10-12) faltaban los arm64
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v4
