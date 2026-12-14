@@ -382,7 +382,7 @@ final class Modelo: ObservableObject {
         estampada = p.estampada
         // corte de vaqueros: solo se propone si lo pone la etiqueta («slim fit», «skinny»…); si no, lo eliges tú
         // (tus fotos desde abajo hacen que cualquier vaquero parezca ancho)
-        corte = p.corte ?? ""  // de las medidas de la cinta o la etiqueta; si hay duda, vacío y lo eliges tú
+        corte = ""  // el corte de los vaqueros lo eliges tú (Skinny, Slim o Baggy)
         if esVaquero && !corte.isEmpty { tipo = corte == "Baggy" ? "Vaqueros anchos" : "Vaqueros rectos" }
         vectorPrenda = p.vectorPrenda
         nota = "9"
@@ -393,7 +393,7 @@ final class Modelo: ObservableObject {
         precio = ""
         precioOrigen = ""
         recalcular()
-        revisar = ["tipo", "marca", "modelo", "talla", "corte", "color", "portada", "paquete"].compactMap { p.revisar[$0] }
+        revisar = ["tipo", "marca", "modelo", "talla", "color", "portada", "paquete"].compactMap { p.revisar[$0] }
         resumen = [p.marcaOrigen.isEmpty ? nil : "Marca: \(p.marcaOrigen)",
                    p.tipoSeguro ? "Tipo seguro" : "Tipo por revisar"].compactMap { $0 }.joined(separator: " · ")
     }
