@@ -30,7 +30,7 @@ jobs:
         with:
           name: modelo
           path: modelo_salida
-          retention-days: 3
+          retention-days: 1
   ipa:
     needs: modelo
     runs-on: macos-26  # 14-12-2026: macos-26-intel no encontraba Mac libre; antes (10-12) faltaban los arm64
@@ -75,4 +75,4 @@ jobs:
         with:
           name: AutoVinted
           path: AutoVinted.ipa.cifrado
-          retention-days: 3
+          retention-days: 1
