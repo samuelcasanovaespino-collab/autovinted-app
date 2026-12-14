@@ -51,6 +51,16 @@ escribir(AQUI / "AutoVinted" / "datos.json", {
     "precios": tabla_precios, "regla_precio": precios.REGLA_LOCAL,
 })
 
+def palabras_visibles(titulo):
+    import re
+    t = " " + titulo + " "
+    for m in sorted(plantillas.MARCAS_EJEMPLO, key=len, reverse=True):
+        t = re.sub(r"(?<![\w'])" + re.escape(m) + r"(?![\w'])", " ", t, flags=re.I)
+    for patron in (r"\d0s", r"made in \w+", r"limited edition", r"unique edition", r"\bap\b"):
+        t = re.sub(patron, " ", t, flags=re.I)
+    return " ".join(t.split())
+
+
 escribir(AQUI / "modelo" / "prompts.json", {
     "tipo": {**vision.PROMPTS_TIPO, **vision.PROMPTS_OTROS},
     "vista": vision.PROMPTS_VISTA,
@@ -58,8 +68,9 @@ escribir(AQUI / "modelo" / "prompts.json", {
               "(sin logo)": ["a plain garment without any logo", "plain clothing with no brand visible"]},
     "color": {k: [f"a {v} garment", f"{v} clothing"] for k, v in ficha_app.COLORES_VISION.items()},
     "corte": vision.PROMPTS_CORTE,
-    # cada título de la academia (sin marca) para ver si la prenda encaja claramente mejor con otro que el primero
-    "plantilla": {f"{tipo}#{i}": [plantillas.adaptar(p, {"tipo": tipo})]
+    # cada título de la academia con sus palabras que se VEN en una foto (Oxford, Linen, Oversized, Button Down…);
+    # sin marcas de ejemplo, décadas, «Made in» ni «Limited Edition». La app elige el que más se parece a la prenda.
+    "plantilla": {f"{tipo}#{i}": [palabras_visibles(p)]
                   for tipo in local.TIPOS
                   for i, p in enumerate(guia.get(tipo) or guia.get(plantillas.PLANTILLAS_DE.get(tipo, ""), []))},
     # camisetas: categoría «Camisetas estampadas» o «Camisetas lisas»

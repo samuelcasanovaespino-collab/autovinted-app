@@ -269,11 +269,7 @@ struct PantallaPrenda: View {
                         Button("Otra versión") { m.otraVersion() }
                     }
                     if m.tituloPropio {
-                        Button("Volver a tus plantillas") { m.usarPlantilla(m.plantilla) }
-                        Button("Guardar como plantilla") {
-                            Titulos.guardarPropia(m.tipo, m.titulo)
-                            m.recalcular()
-                        }
+                        Button("Volver a los títulos de la academia") { m.usarPlantilla(m.plantilla) }
                     }
                 }
                 Section("Descripción") { Text(m.descripcion).font(.callout) }

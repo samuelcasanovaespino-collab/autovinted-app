@@ -71,8 +71,8 @@ enum Titulos {
 
     static func deTipo(_ tipo: String) -> [String] {
         var vistas = Set<String>(), r: [String] = []
-        // primero los títulos de la academia (en su orden: el 1.º es el que se usa por defecto), luego los tuyos
-        for t in (datos.plantillas[tipo] ?? []) + propiasLocales(tipo) + (datos.propias[tipo] ?? []) {
+        // ÚNICAMENTE los títulos ganadores de la academia de ese tipo (petición del usuario, 14-12-2026)
+        for t in datos.plantillas[tipo] ?? [] {
             let k = t.trimmingCharacters(in: .whitespaces).lowercased()
             if vistas.insert(k).inserted { r.append(t) }
         }

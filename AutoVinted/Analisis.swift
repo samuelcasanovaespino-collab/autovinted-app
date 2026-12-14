@@ -323,7 +323,8 @@ final class Analizador: @unchecked Sendable {
         d.map { Opcion(nombre: $0.key, prob: $0.value) }.sorted { $0.prob > $1.prob }
     }
 
-    /// Título de la academia que se usa: siempre el primero, salvo que la prenda encaje claramente mejor con otro.
+    /// Título de la academia que va primero: el que más palabras comparte con lo que se ve en las fotos
+    /// (Oxford, Linen, Oversized, Hoodie, Crewneck…), comparando la foto con cada título (14-12-2026).
     func plantillaPreferida(tipo: String, vector: [Float]) -> Int {
         let claves: [(i: Int, v: [Float])] = (textos["plantilla"] ?? [:]).compactMap { k, v in
             let partes = k.split(separator: "#")
@@ -336,8 +337,7 @@ final class Analizador: @unchecked Sendable {
         let ex = z.map { exp($0 - m) }
         let s = ex.reduce(0, +)
         let p = ex.map { $0 / s }
-        guard let mejor = p.indices.max(by: { p[$0] < p[$1] }), mejor != 0,
-              p[mejor] >= 0.5, p[mejor] - p[0] >= 0.2 else { return 0 }
+        guard let mejor = p.indices.max(by: { p[$0] < p[$1] }) else { return 0 }
         return claves[mejor].i
     }
 
