@@ -38,6 +38,7 @@ struct Foto: Identifiable {
     let id = UUID()
     let original: UIImage
     var giro = 0
+    var giroPropuesto = 0
     var vista = ""
     var lectura = ""
     var jpeg: Data
@@ -75,6 +76,7 @@ struct EstadoPrenda {
     var hayMedidas = false, estampada = false, corte = ""
     var titulo = "", titulos: [String] = [], plantilla = 0, tituloPropio = false, variante = 0
     var revisar: [String] = [], resumen = "", tipoOpciones: [String] = [], vectorPrenda: [Float] = []
+    var propuesto: [String: String] = [:]
 }
 
 /// Una prenda cuyas fotos ya elegiste: se analiza sola, en orden, mientras eliges las siguientes.
@@ -118,6 +120,7 @@ final class Modelo: ObservableObject {
     @Published var resumen = ""
     @Published var tipoOpciones: [String] = []
     private var vectorPrenda: [Float] = []
+    private var propuesto: [String: String] = [:]  // lo que propuso la app, para apuntar qué corriges
 
     @Published var trabajando = false    // solo «Comprobar sesión»
     @Published var mensaje = ""
@@ -237,12 +240,74 @@ final class Modelo: ObservableObject {
         Task { await prepararPendientes() }
     }
 
+    // MARK: - varias prendas de golpe
+
+    @Published var tanda: Tanda?
+
+    /// Todas las fotos de varias prendas, en tu orden: se cargan, se propone dónde empieza cada una y lo confirmas tú.
+    func nuevaTanda(_ items: [PhotosPickerItem]) {
+        guard !items.isEmpty, tanda == nil else { return }
+        let t = Tanda(total: items.count)
+        tanda = t
+        mensaje = ""
+        Task { await cargarTanda(t.id, items) }
+    }
+
+    private func cargarTanda(_ id: UUID, _ items: [PhotosPickerItem]) async {
+        UIApplication.shared.isIdleTimerDisabled = true
+        defer { UIApplication.shared.isIdleTimerDisabled = colaActiva || preparando }
+        var rasgos: [RasgosFoto] = []
+        var completa = true
+        for item in items {
+            guard tanda?.id == id else { return }  // la has cancelado
+            let d = try? await item.loadTransferable(type: Data.self)
+            let r = await Task.detached(priority: .userInitiated) { () -> (Foto, UIImage, RasgosFoto?)? in
+                guard let d, let im = UIImage(data: d), let derecha = Modelo.reducir(im), let f = Foto(original: derecha) else { return nil }
+                let e = 240 / max(derecha.size.width, derecha.size.height, 1)
+                let mini = derecha.preparingThumbnail(of: CGSize(width: derecha.size.width * e, height: derecha.size.height * e)) ?? f.imagen
+                let rasgo = derecha.cgImage.flatMap { try? Analizador.compartido().rasgosSeparar($0) }
+                return (f, mini, rasgo)
+            }.value
+            guard tanda?.id == id else { return }
+            if let r {
+                tanda?.fotos.append(r.0)
+                tanda?.miniaturas.append(r.1)
+                if let x = r.2 { rasgos.append(x) } else { completa = false }
+            } else {
+                tanda?.sinAbrir += 1
+            }
+            tanda?.hechas += 1
+        }
+        guard tanda?.id == id else { return }
+        guard tanda?.fotos.isEmpty == false else {
+            tanda = nil
+            mensaje = "No se han podido abrir esas fotos."
+            return
+        }
+        tanda?.inicios = completa ? Set(Separador.inicios(rasgos)) : [0]  // sin visión: las separas tú
+        tanda?.fase = .revisar
+    }
+
+    /// La foto i empieza una prenda nueva, o deja de empezarla (se junta con la anterior).
+    func alternarInicio(_ i: Int) {
+        guard i > 0, let t = tanda else { return }
+        if t.inicios.contains(i) { tanda?.inicios.remove(i) } else { tanda?.inicios.insert(i) }
+    }
+
+    func confirmarTanda() {
+        guard let t = tanda else { return }
+        for g in t.grupos { preparacion.append(EnPreparacion(items: [], fotos: Array(t.fotos[g]), detalle: "En espera")) }
+        tanda = nil
+        guard !preparando else { return }
+        Task { await prepararPendientes() }
+    }
+
     private func prepararPendientes() async {
         preparando = true
         UIApplication.shared.isIdleTimerDisabled = true
         while let i = preparacion.firstIndex(where: { $0.fase == .cargando }) {
             let id = preparacion[i].id
-            var fotosNuevas: [Foto] = []
+            var fotosNuevas = preparacion[i].fotos  // las de una tanda ya vienen cargadas
             for item in preparacion[i].items {
                 guard let d = try? await item.loadTransferable(type: Data.self), let im = UIImage(data: d),
                       let derecha = Modelo.reducir(im), let f = Foto(original: derecha) else { continue }
@@ -315,7 +380,7 @@ final class Modelo: ObservableObject {
                          color: color, nota: nota, estado: estado, precio: precio, precioOrigen: precioOrigen, paquete: paquete,
                          hayMedidas: hayMedidas, estampada: estampada, corte: corte, titulo: titulo, titulos: titulos, plantilla: plantilla,
                          tituloPropio: tituloPropio, variante: variante, revisar: revisar, resumen: resumen,
-                         tipoOpciones: tipoOpciones, vectorPrenda: vectorPrenda)
+                         tipoOpciones: tipoOpciones, vectorPrenda: vectorPrenda, propuesto: propuesto)
         }
         set {
             fotos = newValue.fotos; tipo = newValue.tipo; marca = newValue.marca; modeloPrenda = newValue.modeloPrenda
@@ -325,11 +390,12 @@ final class Modelo: ObservableObject {
             plantilla = newValue.plantilla; tituloPropio = newValue.tituloPropio; variante = newValue.variante
             revisar = newValue.revisar; resumen = newValue.resumen; tipoOpciones = newValue.tipoOpciones
             vectorPrenda = newValue.vectorPrenda
+            propuesto = newValue.propuesto
         }
     }
 
     /// 2048 px como máximo: igual que la app web. Aplica la orientación de la cámara y quita la ubicación.
-    static func reducir(_ im: UIImage) -> UIImage? {
+    nonisolated static func reducir(_ im: UIImage) -> UIImage? {
         let lado = max(im.size.width, im.size.height)
         guard lado > 0 else { return nil }
         let f = min(1, 2048 / lado)
@@ -366,6 +432,7 @@ final class Modelo: ObservableObject {
             // solo giros de 90°: nunca se recorta ni se amplía la foto (el enderezado fino recortaba y parecía un zoom;
             // el usuario no lo quiere, 13-12-2026)
             var f = fotos[i].girada(p.giros[i], inclinacion: 0)
+            f.giroPropuesto = f.giro
             f.vista = p.vistas[i]
             f.lectura = p.lecturas[i]
             nuevas.append(f)
@@ -396,6 +463,16 @@ final class Modelo: ObservableObject {
         revisar = ["tipo", "marca", "modelo", "talla", "color", "portada", "paquete"].compactMap { p.revisar[$0] }
         resumen = [p.marcaOrigen.isEmpty ? nil : "Marca: \(p.marcaOrigen)",
                    p.tipoSeguro ? "Tipo seguro" : "Tipo por revisar"].compactMap { $0 }.joined(separator: " · ")
+        propuesto = camposComparables()
+    }
+
+    private func camposComparables() -> [String: String] {
+        let giradas = fotos.filter { $0.giro != $0.giroPropuesto }.count
+        return ["Tipo": esVaquero ? "Vaqueros" : tipo,  // el corte lo eliges siempre tú: no cuenta como corrección
+                "Marca": marca, "Modelo": modeloPrenda, "Talla": talla, "Talla de la etiqueta": tallaEtiqueta, "Color": color,
+                "Precio": precioOrigen == "Puesto por ti" ? precio : "automático",
+                "Título": tituloPropio ? "escrito a mano" : "versión \(plantilla + 1)",
+                "Giro de fotos": giradas == 0 ? "" : "\(giradas) giradas a mano"]
     }
 
     /// Título y precio según la ficha actual. Lo que escribes tú (título o precio) no se toca.
@@ -468,6 +545,7 @@ final class Modelo: ObservableObject {
     func anadirACola() {
         guard let c = cuenta, faltan.isEmpty, !fotos.isEmpty else { return }
         let f = ficha()
+        Correcciones.anotar(propuesto: propuesto, tuyo: camposComparables())
         cola.append(Encargo(cuenta: c, ficha: f, fotos: fotos.map(\.jpeg), portada: fotos[0].imagen,
                             titulo: f["titulo"] as? String ?? "", talla: talla))
         limpiarPrenda()
@@ -478,7 +556,7 @@ final class Modelo: ObservableObject {
     }
 
     func limpiarPrenda() {
-        fotos = []; revisar = []; resumen = ""; tipoOpciones = []; vectorPrenda = []
+        fotos = []; revisar = []; resumen = ""; tipoOpciones = []; vectorPrenda = []; propuesto = [:]
         marca = ""; modeloPrenda = ""; talla = ""; tallaEtiqueta = ""; titulo = ""; titulos = []
         tituloPropio = false; corte = ""; precio = ""; precioOrigen = ""; nota = "9"; estado = "Muy bueno"; paquete = "Pequeño"
     }

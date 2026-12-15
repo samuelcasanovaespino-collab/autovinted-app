@@ -374,6 +374,18 @@ final class Analizador: @unchecked Sendable {
         return (Double(n) / Double(w * h), Double(nl) / Double(w * h))
     }
 
+    /// Lo que se mira de cada foto para saber dónde empieza cada prenda (Separador.swift).
+    func rasgosSeparar(_ cg: CGImage) throws -> RasgosFoto {
+        let base = Giro.reducida(cg, lado: 640)
+        let e4 = try [0, 90, 180, 270].map { try vector(Giro.rotar(base, $0)) }
+        var m = [Double](repeating: 0, count: e4[0].count)
+        for e in e4 { for k in m.indices { m[k] += Double(e[k]) } }
+        let n = m.reduce(0) { $0 + $1 * $1 }.squareRoot()
+        let vista = media(e4.map { probs($0, "vista") })
+        return RasgosFoto(v: n > 0 ? m.map { $0 / n } : m, general: Double(vista["general"] ?? 0),
+                          etiqueta: Double(vista["etiqueta"] ?? 0), medida: Double(vista["medida"] ?? 0), color: Separador.color(cg))
+    }
+
     // MARK: texto
 
     /// Texto de la foto y una puntuación (letras leídas × seguridad) para saber en qué giro se lee mejor.
@@ -482,18 +494,19 @@ final class Analizador: @unchecked Sendable {
         return (legibles, aprox)
     }
 
-    func interpretar(_ textos0: [String], minimo: Int = 1) -> (talla: String?, posible: String?) {
+    func interpretar(_ textos0: [String], minimo: Int = 1) -> (talla: String?, posible: String?, dudas: [String]) {
         let textos = textos0.filter { !$0.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty }.sorted { $0.count < $1.count }
         for t in textos {
             if let w = RX.buscar(#"\bW\s?(\d{2})\b"#, t, .caseInsensitive) {
                 let l = RX.buscar(#"\bL\s?(\d{2})\b"#, t, .caseInsensitive)
-                return ("W\(w[1])" + (l.map { " L\($0[1])" } ?? ""), nil)
+                return ("W\(w[1])" + (l.map { " L\($0[1])" } ?? ""), nil, [])
             }
         }
         // línea a línea: en una etiqueta estampada la talla va sola en su línea, junto a «PUMA», la composición…
         let lineas = textos.flatMap { $0.components(separatedBy: "\n") }
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
-        let letra = #"(?<![A-Za-z])(XXXL|XXL|XL|XS|S|M|L)(?![A-Za-z])"#
+        // la «S» de LEVI'S, MEN'S, U.S.A. o M&S no es una talla (pruebas/probar_talla_letras.py)
+        let letra = #"(?<![A-Za-z])(?<![A-Za-z]['’´`.&])(XXXL|XXL|XL|XS|S|M|L)(?![A-Za-z]|['’´`.&][A-Za-z])"#
         // votación: una letra suelta o repetida pesa más que una letra perdida (ruido del OCR en la etiqueta
         // de lavado); y la talla europea en números (48/50) apoya a su letra. «USA/UK M · M · EU 48/50» → M.
         var votos: [String: Int] = [:]
@@ -503,12 +516,13 @@ final class Analizador: @unchecked Sendable {
                let n = Int(par[1]), let l = Self.letraDeNumero(n, tipo: nil) { votos[l, default: 0] += 2 }
         }
         if let mejor = votos.max(by: { $0.value < $1.value || ($0.value == $1.value && $0.key > $1.key) }), mejor.value >= minimo {
-            return (mejor.key, nil)
+            let empatadas = votos.filter { $0.value == mejor.value }.keys.sorted()
+            return (mejor.key, nil, empatadas.count > 1 ? empatadas : [])
         }
         for t in lineas where t.count <= 12 {
-            if let n = RX.buscar(#"(?<!\d)(2[6-9]|[3-5][0-9])(?!\d)"#, t) { return (nil, n[1]) }
+            if let n = RX.buscar(#"(?<!\d)(2[6-9]|[3-5][0-9])(?!\d)"#, t) { return (nil, n[1], []) }
         }
-        return (nil, nil)
+        return (nil, nil, [])
     }
 
     static let letras = ["XXS", "XS", "S", "M", "L", "XL", "XXL", "XXXL"]
@@ -679,12 +693,13 @@ final class Analizador: @unchecked Sendable {
             if t.count >= 2 && !soloMarca { vistas[i] = "etiqueta" }
         }
         var lectura = interpretar(fotos.indices.filter { vistas[$0] == "etiqueta" }.compactMap { textos[$0] })
+        var tallaBorrosa = false
         if lectura.talla == nil {  // sin letra clara: se mira mejor (si solo salió un número, la letra lo sustituye)
             let extra = fotos.indices.filter { vistas[$0] == "etiqueta" }.map { buscarTalla(fotos[$0].cg, giro: giros[$0]) }
             // la segunda pasada lee con contraste y en negativo: sale ruido (una «S» suelta…), así que solo vale
             // una letra que aparezca clara (sola en su línea, repetida o con su talla europea)
             let segunda = interpretar(extra, minimo: 2)
-            if segunda.talla != nil || lectura.posible == nil { lectura = segunda }
+            if segunda.talla != nil || lectura.posible == nil { lectura = segunda; tallaBorrosa = segunda.talla != nil }
         }
         // 3) tipo de prenda (vision.tipo_prenda)
         let general = vs.map { $0["general"] ?? 0 }
@@ -778,6 +793,10 @@ final class Analizador: @unchecked Sendable {
                 revisar["talla"] = "En la etiqueta pone «\(etiqueta)»: escribe la talla en letra"
             } else if eq.aproximada {
                 revisar["talla"] = "En la etiqueta pone «\(etiqueta)»: lo he pasado a \(eq.letra!) (equivalencia aproximada). Confírmalo."
+            } else if !lectura.dudas.isEmpty {
+                revisar["talla"] = "Se leen varias tallas (\(lectura.dudas.joined(separator: ", "))): confirma la talla"
+            } else if tallaBorrosa {
+                revisar["talla"] = "La talla se lee mal (parece \(p.talla)): confírmala"
             }
         }
         if esPantalon {

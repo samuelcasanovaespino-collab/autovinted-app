@@ -89,6 +89,7 @@ struct PantallaCuentas: View {
                     }
                 }
                 if !m.mensaje.isEmpty { Section("Resultado") { Text(m.mensaje) } }
+                SeccionCorrecciones()
                 Section {
                     Text("Escribes tu contraseña y los códigos en la propia página de Vinted. AutoVinted no los lee ni los guarda; la sesión se queda solo en este iPhone.")
                         .font(.footnote).foregroundStyle(.secondary)
@@ -135,6 +136,7 @@ struct PantallaVinted: View {
 struct PantallaPrenda: View {
     @EnvironmentObject var m: Modelo
     @State private var seleccion: [PhotosPickerItem] = []
+    @State private var seleccionTanda: [PhotosPickerItem] = []
     @State private var preguntar = false
     let verVinted: () -> Void
 
@@ -147,8 +149,20 @@ struct PantallaPrenda: View {
                     }
                 }
                 Section {
+                    if let t = m.tanda {
+                        HStack {
+                            ProgressView(value: Double(t.hechas), total: Double(max(t.total, 1))) {
+                                Text("Separando las prendas: \(t.hechas) de \(t.total) fotos").font(.footnote)
+                            }
+                            Button("Cancelar") { m.tanda = nil }.buttonStyle(.borderless)
+                        }
+                    } else {
+                        PhotosPicker(selection: $seleccionTanda, maxSelectionCount: 150, selectionBehavior: .ordered, matching: .images) {
+                            Label("Añadir varias prendas de golpe", systemImage: "square.stack.3d.up")
+                        }
+                    }
                     PhotosPicker(selection: $seleccion, maxSelectionCount: 20, selectionBehavior: .ordered, matching: .images) {
-                        Label("Añadir una prenda (elige sus fotos)", systemImage: "plus.rectangle.on.rectangle")
+                        Label("Añadir una sola prenda", systemImage: "plus.rectangle.on.rectangle")
                     }
                     ForEach(m.preparacion) { p in
                         Button { m.abrirSiguiente(p.id) } label: {
@@ -187,7 +201,7 @@ struct PantallaPrenda: View {
                 } header: {
                     Text(m.preparacion.isEmpty ? "Prendas" : "En preparación (\(m.preparacion.count))")
                 } footer: {
-                    Text("Puedes añadir varias prendas seguidas: se analizan solas, una tras otra, y cada una se abre en la ficha cuando está lista.")
+                    Text("De golpe: elige seguidas las fotos de cada prenda, empezando por su portada. La app las separa sin cambiar tu orden y lo compruebas antes de analizar.")
                 }
                 Section {
                     if !m.fotos.isEmpty {
@@ -321,6 +335,14 @@ struct PantallaPrenda: View {
                 guard !nuevas.isEmpty else { return }
                 m.nuevaPrenda(nuevas)
                 seleccion = []  // el selector queda libre para la siguiente prenda
+            }
+            .onChange(of: seleccionTanda) { _, nuevas in
+                guard !nuevas.isEmpty else { return }
+                m.nuevaTanda(nuevas)
+                seleccionTanda = []
+            }
+            .sheet(isPresented: Binding(get: { m.tanda?.fase == .revisar }, set: { _ in })) {
+                PantallaSeparar().environmentObject(m)
             }
             .onChange(of: huella) { _, _ in m.invalidar() }
             .onChange(of: [m.tipo, m.marca, m.modeloPrenda, m.talla, m.color]) { _, _ in
