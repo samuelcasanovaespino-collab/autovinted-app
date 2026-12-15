@@ -1,0 +1,55 @@
+# Compilación en Codemagic (Mac gratis). Mismo resultado que .github/workflows/compilar.yml.
+# Las copias de la app que guarda Codemagic solo las ves tú (no son públicas), así que no hace falta cifrarlas.
+workflows:
+  autovinted:
+    name: AutoVinted
+    instance_type: mac_mini_m2
+    max_build_duration: 60
+    environment:
+      groups:
+        - privado          # DATOS_JSON: tus plantillas y precios (gzip + base64), variable segura
+      xcode: latest
+    cache:
+      cache_paths:
+        - $CM_BUILD_DIR/modelo_salida
+    scripts:
+      - name: Modelo de visión (FashionCLIP → Core ML; se reutiliza si no cambian las descripciones)
+        script: |
+          set -e
+          HUELLA=$(cat modelo/convertir.py modelo/prompts.json | shasum -a 256 | cut -c1-16)
+          if [ "$(cat modelo_salida/.huella 2>/dev/null)" != "$HUELLA" ]; then
+            rm -rf modelo_salida
+            pip3 install --quiet uv || python3 -m pip install --quiet --user uv
+            export PATH="$HOME/.local/bin:$PATH"
+            uv venv -p 3.11 venv
+            . venv/bin/activate
+            uv pip install --quiet torch==2.5.1 torchvision==0.20.1 "numpy<2" coremltools==8.3.0 open_clip_torch==2.30.0
+            python modelo/convertir.py modelo_salida
+            echo "$HUELLA" > modelo_salida/.huella
+          fi
+          mkdir -p AutoVinted/Modelo
+          cp -R modelo_salida/. AutoVinted/Modelo/
+          rm -f AutoVinted/Modelo/.huella
+      - name: Datos privados
+        script: |
+          set -e
+          echo "$DATOS_JSON" | base64 --decode | gunzip > AutoVinted/datos.json
+          python3 -c "import json; json.load(open('AutoVinted/datos.json'))"
+      - name: Generar el proyecto
+        script: |
+          brew install xcodegen
+          xcodegen generate
+      - name: Compilar sin firmar
+        script: |
+          set -o pipefail
+          xcodebuild -project AutoVinted.xcodeproj -scheme AutoVinted -configuration Release \
+            -destination 'generic/platform=iOS' -derivedDataPath build \
+            CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO build | tee xcodebuild.log | grep -E "error:|BUILD" || (tail -80 xcodebuild.log; exit 1)
+          grep -q "BUILD SUCCEEDED" xcodebuild.log
+      - name: Empaquetar
+        script: |
+          mkdir Payload
+          cp -R build/Build/Products/Release-iphoneos/AutoVinted.app Payload/
+          zip -qry AutoVinted.ipa Payload
+    artifacts:
+      - AutoVinted.ipa
