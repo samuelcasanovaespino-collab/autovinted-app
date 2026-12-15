@@ -505,8 +505,8 @@ final class Analizador: @unchecked Sendable {
         // línea a línea: en una etiqueta estampada la talla va sola en su línea, junto a «PUMA», la composición…
         let lineas = textos.flatMap { $0.components(separatedBy: "\n") }
             .map { $0.trimmingCharacters(in: .whitespacesAndNewlines) }.filter { !$0.isEmpty }
-        // la «S» de LEVI'S, MEN'S, U.S.A. o M&S no es una talla (pruebas/probar_talla_letras.py)
-        let letra = #"(?<![A-Za-z])(?<![A-Za-z]['’´`.&])(XXXL|XXL|XL|XS|S|M|L)(?![A-Za-z]|['’´`.&][A-Za-z])"#
+        // la «S» de LEVI'S o U.S.A., la «L» del largo (L 32) y las letras pegadas a números no son tallas (pruebas/probar_talla_letras.py)
+        let letra = #"(?<![A-Za-z0-9])(?<![A-Za-z]['’´`.&])(XXXL|XXL|XL|XS|S|M|L)(?![A-Za-z0-9]|['’´`.&][A-Za-z])(?!\s(?:2[6-9]|3[0-8])(?!\d))"#
         // votación: una letra suelta o repetida pesa más que una letra perdida (ruido del OCR en la etiqueta
         // de lavado); y la talla europea en números (48/50) apoya a su letra. «USA/UK M · M · EU 48/50» → M.
         var votos: [String: Int] = [:]
