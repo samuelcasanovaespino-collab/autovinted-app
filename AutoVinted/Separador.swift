@@ -155,7 +155,8 @@ struct PantallaSeparar: View {
             .safeAreaInset(edge: .bottom) {
                 let n = m.tanda?.grupos.count ?? 0
                 Button { m.confirmarTanda() } label: {
-                    Text("Analizar \(n) \(n == 1 ? "prenda" : "prendas")").frame(maxWidth: .infinity)
+                    Text(m.automatico && m.cuenta != nil ? "Subir \(n) a borradores de \(m.cuenta?.nombre ?? "")"
+                         : "Analizar \(n) \(n == 1 ? "prenda" : "prendas")").frame(maxWidth: .infinity)
                 }
                 .buttonStyle(.borderedProminent).controlSize(.large)
                 .disabled(m.tanda?.grupos.contains { $0.count > 20 } ?? true)

@@ -220,18 +220,69 @@
     return fotos.length;
   }
 
+  // Envíos de fotos terminados. Que salga la miniatura no significa que Vinted tenga la foto: hay que esperar a que
+  // acabe su envío (si no, el borrador queda con «Error cargando la foto», 16-12-2026).
+  let envios = [], sinMedidor = false;
+  try {
+    new PerformanceObserver((l) => l.getEntries().forEach((e) => {
+      if (/^(fetch|xmlhttprequest)$/.test(e.initiatorType) && /photo|upload|image/i.test(new URL(e.name).pathname)) envios.push(e.responseStatus || 0);
+    })).observe({ type: "resource", buffered: true });
+  } catch (e) { /* sin medidor: se espera un tiempo fijo */ }
+
+  const botonesFoto = () => [...document.querySelectorAll('[data-testid^="media-select-grid-delete-button-"]')];
+
+  // Aviso de error de foto visible en el formulario
+  const errorFoto = () => [...document.querySelectorAll("p, span, div, h3, h4")].some((e) => !e.children.length && visible(e) &&
+    /(error|fallo)\s+(al\s+)?(carga|subi)|no se (ha podido|han podido|pudo|pudieron) (cargar|subir)/i.test(e.textContent));
+
+  async function subirUna(f, i) {
+    const selector = () => tid("add-photos-input") || q('input[type=file][accept*="image"]');
+    for (let intento = 1; ; intento++) {
+      const input = await esperarA(selector);
+      if (!input) throw new Error("no aparece «Subir fotos»");
+      const antes = envios.length, dt = new DataTransfer();
+      dt.items.add(f);
+      input.files = dt.files;
+      input.dispatchEvent(new Event("change", { bubbles: true }));
+      const sale = await esperarA(() => numFotos() > i, 30000);
+      // el envío acaba y, tras un momento, no hay ningún aviso de error
+      const fin = sale && await esperarA(() => envios.length > antes || errorFoto(), sinMedidor ? 6000 : 40000);
+      if (sale && !fin) sinMedidor = true;  // Vinted no deja ver el final del envío: en las demás, un tiempo fijo
+      await esperar(fin ? 600 : 2000);
+      const malo = !sale || errorFoto() || envios.slice(antes).some((s) => s >= 400);
+      if (!malo && numFotos() === i + 1) return;
+      if (intento === 3) throw new Error(`la foto ${i + 1} no ha subido bien (3 intentos)`);
+      while (numFotos() > i) {  // se quita la que ha fallado y se repite
+        const n = numFotos();
+        botonesFoto().pop().click();
+        if (!await esperarA(() => numFotos() < n, 5000)) throw new Error(`la foto ${i + 1} ha fallado y no se puede quitar`);
+      }
+      await esperar(1500 * intento);
+    }
+  }
+
   async function subirFotos() {
-    const input = tid("add-photos-input") || q('input[type=file][accept*="image"]');
-    if (!input) throw new Error("no aparece «Subir fotos»");
+    if (!tid("add-photos-input") && !q('input[type=file][accept*="image"]')) throw new Error("no aparece «Subir fotos»");
     if (numFotos()) throw new Error("el formulario ya tenía fotos");
-    const n = fotos.length, dt = new DataTransfer();
-    fotos.forEach((f) => dt.items.add(f));
-    input.files = dt.files;
-    input.dispatchEvent(new Event("change", { bubbles: true }));
+    const lista = fotos;
     fotos = [];
-    const ok = await esperarA(() => numFotos() >= n, 120000);
-    if (!ok || numFotos() !== n) throw new Error(`han subido ${numFotos()} de ${n}`);
-    return `${n}`;
+    for (let i = 0; i < lista.length; i++) await subirUna(lista[i], i);  // de una en una: también asegura el orden
+    if (numFotos() !== lista.length) throw new Error(`han subido ${numFotos()} de ${lista.length}`);
+    return `${lista.length}` + (sinMedidor ? " (sin confirmar el envío)" : ", envío terminado");
+  }
+
+  // Fotos de un borrador abierto que no se ven (imagen rota o aviso de error)
+  async function fotosRotas() {
+    const zona = () => {
+      const b = botonesFoto();
+      let g = b[0];
+      while (g && g.parentElement && b.some((x) => !g.contains(x))) g = g.parentElement;
+      return b.length === 1 && g ? g.parentElement : g;
+    };
+    const imgs = () => { const g = zona(); return g ? [...g.querySelectorAll("img")] : []; };
+    await esperarA(() => imgs().length && imgs().every((x) => x.complete), 10000);
+    const rotas = imgs().filter((x) => x.complete && !x.naturalWidth).length;
+    return rotas || (errorFoto() ? 1 : 0);
   }
 
   // ---------------------------------------------------------------- relleno completo
@@ -258,7 +309,7 @@
     await paso("Marca", () => (f.marca ? lista("brand-select-dropdown-input", f.marca, "brand-search--input")
       : lista("brand-select-dropdown-input", "No se indica la marca")));
     // la talla va en letra; si la lista de Vinted (p. ej. pantalones) solo tiene cinturas, se usa la W de la etiqueta
-    await paso("Talla", async () => {
+    if (f.talla || f.tallaAlt) await paso("Talla", async () => {
       try { return await lista("category-size-single-grid-input", f.talla); } catch (e) {
         if (!f.tallaAlt) throw e;
         await esperar(500);
@@ -288,7 +339,7 @@
     if (limpio(x.categoria) !== limpio(f.categoria[f.categoria.length - 1])) mal.push("categoría");
     if (f.marca && limpio(x.marca) !== limpio(f.marca)) mal.push("marca");
     const tallaOk = (t) => t && (limpio(x.talla) === limpio(t) || limpio(x.talla).startsWith(limpio(t) + " |"));
-    if (!tallaOk(f.talla) && !tallaOk(f.tallaAlt)) mal.push("talla");
+    if ((f.talla || f.tallaAlt) && !tallaOk(f.talla) && !tallaOk(f.tallaAlt)) mal.push("talla");
     if (x.estado !== f.estado) mal.push("estado");
     if (partes(x.color).sort().join() !== [...f.colores].sort().join()) mal.push("color");
     if (precioDe(x.precio) !== Number(f.precio)) mal.push("precio");
@@ -302,7 +353,9 @@
   function guardarBorrador(f) {
     if (pulsado) throw new Error("ya se había pulsado «Guardar borrador»");
     if (bloqueo()) throw new Error("Vinted muestra una verificación");
-    const mal = comprobar(f);
+    // en automático (lo pidió el usuario, 16-12-2026) un dato suelto que no encaje se avisa y lo corrige él en el
+    // borrador; las fotos, el título y la descripción tienen que estar bien siempre
+    const mal = comprobar(f).filter((x) => !f.tolerar || /^(fotos|título|descripción)/.test(x));
     if (mal.length) throw new Error("no coincide: " + mal.join(", "));
     const b = tid("upload-form-save-draft-button");
     if (!b || b.innerText.trim() !== "Guardar borrador") throw new Error("el formulario no ofrece «Guardar borrador»");
@@ -312,5 +365,5 @@
     return true;
   }
 
-  window.AV = { estado, miembro, borradores, foto, rellenar, leer, guardarBorrador };
+  window.AV = { estado, miembro, borradores, foto, rellenar, leer, fotosRotas, guardarBorrador };
 })();

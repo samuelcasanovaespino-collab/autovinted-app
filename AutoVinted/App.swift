@@ -147,6 +147,7 @@ struct PantallaPrenda: View {
                     Picker("Guardar en", selection: $m.elegida) {
                         ForEach(m.cuentas) { Text($0.nombre).tag(Optional($0.id)) }
                     }
+                    Toggle("Subir solo a borradores", isOn: $m.automatico)
                 }
                 Section {
                     if let t = m.tanda {
@@ -201,8 +202,12 @@ struct PantallaPrenda: View {
                 } header: {
                     Text(m.preparacion.isEmpty ? "Prendas" : "En preparación (\(m.preparacion.count))")
                 } footer: {
-                    Text("De golpe: elige seguidas las fotos de cada prenda, empezando por su portada. La app las separa sin cambiar tu orden y lo compruebas antes de analizar.")
+                    Text("Elige seguidas las fotos de cada prenda, empezando por su portada. " + (m.automatico
+                         ? "Al aceptar, la app rellena todo y lo guarda en borradores de la cuenta de arriba, sin preguntar nada más. Nunca publica."
+                         : "La app las separa sin cambiar tu orden y lo compruebas antes de analizar."))
                 }
+                if !m.cola.isEmpty { seccionCola }
+                if !m.automatico || !m.fotos.isEmpty {
                 Section {
                     if !m.fotos.isEmpty {
                         ScrollView(.horizontal) {
@@ -230,6 +235,7 @@ struct PantallaPrenda: View {
                 } header: {
                     Text("Fotos de la prenda abierta")
                 }
+                }
                 if !m.revisar.isEmpty {
                     Section("Revisa") {
                         ForEach(m.revisar, id: \.self) { r in
@@ -249,6 +255,7 @@ struct PantallaPrenda: View {
                         }
                     }
                 }
+                if !m.automatico || !m.fotos.isEmpty {
                 Section("Ficha") {
                     Picker("Tipo", selection: $m.tipo) {
                         ForEach(Catalogo.actual.tipos) { Text($0.nombre).tag($0.nombre) }
@@ -307,27 +314,8 @@ struct PantallaPrenda: View {
                     .disabled(m.fotos.isEmpty || !m.faltan.isEmpty)
                     if !m.mensaje.isEmpty { Text(m.mensaje).font(.footnote) }
                 }
-                if !m.cola.isEmpty {
-                    Section {
-                        ForEach(m.cola) { e in FilaCola(e: e) }
-                            .onDelete { idx in idx.map { m.cola[$0].id }.forEach(m.quitarDeCola) }
-                        let n = m.pendientes.count
-                        if n > 0 {
-                            Button("Subir \(n) \(n == 1 ? "prenda" : "prendas") a borradores") { preguntar = true }
-                                .bold().disabled(m.colaActiva)
-                        }
-                        if m.colaActiva {
-                            HStack { ProgressView(); Text("Subiendo… deja la app abierta. Puedes seguir preparando prendas.").font(.footnote) }
-                            Button("Ver Vinted", action: verVinted)
-                        }
-                        if m.cola.contains(where: { $0.estado == .guardado }) && !m.colaActiva {
-                            Button("Quitar las ya guardadas") { m.limpiarHechas() }
-                        }
-                    } header: {
-                        Text("Cola (\(m.cola.count))")
-                    } footer: {
-                        Text("Desliza una prenda a la izquierda para quitarla. Toca una para ver sus pasos.")
-                    }
+                } else if !m.mensaje.isEmpty {
+                    Section { Text(m.mensaje).font(.footnote) }
                 }
             }
             .navigationTitle("AutoVinted")
@@ -357,6 +345,28 @@ struct PantallaPrenda: View {
             } message: {
                 Text("Cada prenda se rellena y se comprueba campo por campo; si algo no coincide, esa no se guarda. Nada se publica.")
             }
+        }
+    }
+
+    @ViewBuilder private var seccionCola: some View {
+        Section {
+            ForEach(m.cola) { e in FilaCola(e: e) }
+                .onDelete { idx in idx.map { m.cola[$0].id }.forEach(m.quitarDeCola) }
+            if !m.pendientes.isEmpty {
+                let n = m.pendientes.count
+                Button("Subir \(n) \(n == 1 ? "prenda" : "prendas") a borradores") { preguntar = true }.bold()
+            }
+            if m.colaActiva {
+                HStack { ProgressView(); Text("Subiendo… deja la app abierta. Puedes seguir añadiendo prendas.").font(.footnote) }
+                Button("Ver Vinted", action: verVinted)
+                if m.cola.contains(where: { $0.estado == .autorizado }) { Button("Parar después de esta") { m.pararCola() } }
+            } else if m.cola.contains(where: { $0.estado == .guardado }) {
+                Button("Quitar las ya guardadas") { m.limpiarHechas() }
+            }
+        } header: {
+            Text("Borradores: \(m.cola.filter { $0.estado == .guardado }.count) de \(m.cola.count)")
+        } footer: {
+            Text("Desliza una prenda a la izquierda para quitarla. Toca una para ver sus pasos.")
         }
     }
 

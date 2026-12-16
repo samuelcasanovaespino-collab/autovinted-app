@@ -1,3 +1,4 @@
+import CryptoKit
 import PhotosUI
 import SwiftUI
 import UIKit
@@ -89,12 +90,17 @@ struct EnPreparacion: Identifiable {
     var fotos: [Foto] = []
     var estado: EstadoPrenda?
     var detalle = "Cargando fotos…"
+    var sola: Cuenta?  // en automático: cuenta en la que se guarda el borrador sin más preguntas
 }
 
 @MainActor
 final class Modelo: ObservableObject {
     @Published var cuentas: [Cuenta] { didSet { guardarCuentas() } }
     @Published var elegida: UUID?
+    /// Eliges las fotos, aceptas y la app rellena y guarda en borradores sin preguntar (petición del usuario, 16-12-2026).
+    @Published var automatico = UserDefaults.standard.object(forKey: "automatico") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(automatico, forKey: "automatico") }
+    }
     @Published var fotos: [Foto] = []
     @Published var tipo = "Sudadera capucha"
     @Published var marca = ""
@@ -129,7 +135,7 @@ final class Modelo: ObservableObject {
     @Published var colaActiva = false     // subiendo la cola: la pantalla de prenda sigue libre
 
     private var navegadores: [UUID: Navegador] = [:]
-    private var titulosBorradores: [UUID: [String: String]] = [:]  // por cuenta: id del borrador → título
+    private var sesiones: [UUID: (miembro: String, borradores: Set<String>)] = [:]  // comprobadas en esta tanda
 
     init() {
         Modelo.borrarGrandes()
@@ -171,7 +177,8 @@ final class Modelo: ObservableObject {
 
     /// La misma plantilla de descripción que usa AutoVinted en el portátil.
     var descripcion: String {
-        var l = ["📐 Talla \(tallaTexto)", "✅ Estado: \(notaTexto)"]
+        var l = (talla + tallaEtiqueta).trimmingCharacters(in: .whitespaces).isEmpty ? [] : ["📐 Talla \(tallaTexto)"]
+        l.append("✅ Estado: \(notaTexto)")
         if hayMedidas { l.append("☑️ Medidas en las fotos") }
         l += ["📌 Descuento por lote. Tienes prendas parecidas en mi armario.", "📦 Envío rápido y bien empaquetado.", "",
               "Si tienes alguna duda, escríbeme sin compromiso 😊"]
@@ -236,7 +243,7 @@ final class Modelo: ObservableObject {
     /// y la primera que esté lista se abre en la ficha.
     func nuevaPrenda(_ items: [PhotosPickerItem]) {
         guard !items.isEmpty else { return }
-        preparacion.append(EnPreparacion(items: items))
+        preparacion.append(EnPreparacion(items: items, sola: automatico ? cuenta : nil))
         mensaje = ""
         guard !preparando else { return }
         Task { await prepararPendientes() }
@@ -299,7 +306,7 @@ final class Modelo: ObservableObject {
 
     func confirmarTanda() {
         guard let t = tanda else { return }
-        for g in t.grupos { preparacion.append(EnPreparacion(items: [], fotos: Array(t.fotos[g]), detalle: "En espera")) }
+        for g in t.grupos { preparacion.append(EnPreparacion(items: [], fotos: Array(t.fotos[g]), detalle: "En espera", sola: automatico ? cuenta : nil)) }
         tanda = nil
         guard !preparando else { return }
         Task { await prepararPendientes() }
@@ -336,6 +343,19 @@ final class Modelo: ObservableObject {
                 let tuya = estadoActual
                 estadoActual = EstadoPrenda(fotos: fotosNuevas)
                 aplicar(p)
+                if let c = preparacion[k2].sola {  // en automático: directa a la cola y a borradores
+                    let avisos = completarSola(p)
+                    var f = ficha()
+                    f["tolerar"] = true
+                    let lista = Encargo(cuenta: c, ficha: f, fotos: fotos.map(\.jpeg), portada: Modelo.miniatura(fotos[0].imagen),
+                                        titulo: f["titulo"] as? String ?? "", talla: talla, avisos: avisos,
+                                        estado: .autorizado, detalle: "En espera")
+                    estadoActual = tuya
+                    preparacion.remove(at: k2)
+                    cola.append(lista)
+                    empezarCola()
+                    continue
+                }
                 preparacion[k2].estado = estadoActual
                 estadoActual = tuya
                 preparacion[k2].fase = .lista
@@ -350,6 +370,28 @@ final class Modelo: ObservableObject {
         UIApplication.shared.isIdleTimerDisabled = colaActiva
         preparando = false
         if tanda == nil { Modelo.borrarGrandes() }
+    }
+
+    /// Automático: lo que faltaría por elegir a mano. Devuelve lo que conviene mirar en el borrador. Lo que no se ve en
+    /// las fotos (talla, marca) no se inventa: queda vacío y se avisa.
+    private func completarSola(_ p: Propuesta) -> [String] {
+        if p.tipo == nil, let t = p.tipoOpciones.first?.nombre { tipo = t }
+        if esVaquero {
+            let c = ["skinny": "Skinny", "slim": "Slim", "ancho": "Baggy"][p.corteEtiqueta ?? ""]
+            elegirCorte(c ?? (tipo == "Vaqueros anchos" ? "Baggy" : "Slim"))
+        } else if p.tipo == nil {
+            recalcular()
+        }
+        var a = ["tipo", "marca", "talla", "color", "modelo"].filter { p.revisar[$0] != nil }
+        if talla.isEmpty, let k = a.firstIndex(of: "talla") { a[k] = "talla (no se lee)" }
+        if marca.isEmpty, let k = a.firstIndex(of: "marca") { a[k] = "marca (no se ve)" }
+        if esVaquero { a.append("corte (\(corte))") }
+        return a
+    }
+
+    nonisolated static func miniatura(_ im: UIImage) -> UIImage {
+        let e = 240 / max(im.size.width, im.size.height, 1)
+        return im.preparingThumbnail(of: CGSize(width: im.size.width * e, height: im.size.height * e)) ?? im
     }
 
     /// Abre en la ficha una prenda ya analizada (la que eliges, o la primera lista).
@@ -595,8 +637,21 @@ final class Modelo: ObservableObject {
             cola[i].detalle = "En espera"
             cola[i].pasos = []
         }
+        empezarCola()
+    }
+
+    private func empezarCola() {
         guard !colaActiva else { return }
+        colaActiva = true
         Task { await procesarCola() }
+    }
+
+    /// Termina la que se está subiendo y deja las demás pendientes.
+    func pararCola() {
+        for i in cola.indices where cola[i].estado == .autorizado {
+            cola[i].estado = .pendiente
+            cola[i].detalle = "Pendiente"
+        }
     }
 
     private func procesarCola() async {
@@ -614,10 +669,13 @@ final class Modelo: ObservableObject {
                 let borrador = try await subir(cola[i], anotar)
                 if let k = cola.firstIndex(where: { $0.id == id }) {
                     cola[k].estado = .guardado
-                    cola[k].detalle = "Borrador \(borrador) guardado"
+                    cola[k].fotos = []  // ya están en Vinted: se libera la memoria
+                    cola[k].detalle = cola[k].avisos.isEmpty ? "En borradores" : "En borradores · mira: " + cola[k].avisos.joined(separator: ", ")
+                    _ = borrador
                 }
             } catch {
                 let f = error as? Fallo
+                sesiones = [:]  // tras un fallo se vuelve a comprobar todo
                 anotar(f?.paso ?? "Error", false, f?.texto ?? error.localizedDescription)
                 if let k = cola.firstIndex(where: { $0.id == id }) {
                     cola[k].estado = .error
@@ -625,8 +683,9 @@ final class Modelo: ObservableObject {
                 }
             }
         }
-        UIApplication.shared.isIdleTimerDisabled = false
+        UIApplication.shared.isIdleTimerDisabled = preparando
         colaActiva = false
+        sesiones = [:]
         let hechas = cola.filter { $0.estado == .guardado }.count, mal = cola.filter { $0.estado == .error }.count
         mensaje = mal == 0 ? "Cola terminada: \(hechas) en borradores." : "Cola terminada: \(hechas) guardadas, \(mal) con problemas (míralas en la cola)."
     }
@@ -635,19 +694,30 @@ final class Modelo: ObservableObject {
     private func subir(_ e: Encargo, _ anotar: @escaping (String, Bool, String) -> Void) async throws -> String {
         let c = e.cuenta, f = e.ficha
         let n = navegador(c)
-        let miembro = try await comprobarCuenta(c, n)
+        let miembro: String, previos: Set<String>
+        if let s = sesiones[c.id] {  // ya comprobada en esta tanda: ahorra abrir el perfil en cada prenda
+            miembro = s.miembro
+            previos = s.borradores
+        } else {
+            miembro = try await comprobarCuenta(c, n)
+            previos = try await n.borradores(de: miembro)
+        }
         anotar("Cuenta", true, c.nombre)
-        // duplicados: títulos de los borradores (se recuerdan para no abrirlos cada vez)
-        let previos = try await n.borradores(de: miembro)
-        var conocidos = titulosBorradores[c.id] ?? [:]
-        for id in previos where conocidos[id] == nil {
-            conocidos[id] = try await n.datosBorrador(id)["titulo"] as? String ?? ""
+        // dos prendas distintas pueden llevar el mismo título de la academia: solo es un duplicado si es la MISMA
+        // prenda (misma portada) y su borrador sigue ahí
+        let huella = c.nombre.lowercased() + ":" + (e.fotos.first.map(Modelo.huella) ?? "")
+        var guardadas = UserDefaults.standard.dictionary(forKey: "guardadas") as? [String: String] ?? [:]
+        if let d = guardadas[huella], previos.contains(d) {
+            throw Fallo(paso: "Buscar duplicados", texto: "esta prenda ya está en borradores (\(d)). No he guardado otra.")
         }
-        titulosBorradores[c.id] = conocidos
-        if let d = previos.first(where: { conocidos[$0] == e.titulo }) {
-            throw Fallo(paso: "Buscar duplicados", texto: "ya existe un borrador con ese título (\(d)). No he guardado otro.")
+        if let antes = e.antesDePulsar, let i = cola.firstIndex(where: { $0.id == e.id }) {
+            // en el intento anterior se pulsó «Guardar borrador»: si ya aparece, no se repite
+            for id in previos.subtracting(antes).subtracting(guardadas.values) {
+                guard try await n.datosBorrador(id)["titulo"] as? String == e.titulo else { continue }
+                throw Fallo(paso: "Buscar duplicados", texto: "el intento anterior sí dejó un borrador con ese título (\(id)). Míralo en Vinted; no he guardado otro.")
+            }
+            cola[i].antesDePulsar = nil
         }
-        anotar("Sin duplicados", true, "\(previos.count) borradores revisados")
         let est = try await n.ir("/items/new", paso: "Abrir «Subir artículo»")
         guard est["formulario"] as? Bool == true else {
             throw Fallo(paso: "Abrir «Subir artículo»", texto: "el formulario no aparece (\(est["url"] as? String ?? ""))")
@@ -657,18 +727,26 @@ final class Modelo: ObservableObject {
                                ["datos": jpeg.base64EncodedString(), "nombre": String(format: "%02d.jpg", i + 1)],
                                paso: "Pasar la foto \(i + 1)")
         }
-        guard let r = try await n.js("return await AV.rellenar(f)", ["f": f], paso: "Rellenar", limite: 180) as? [String: Any] else {
+        guard let r = try await n.js("return await AV.rellenar(f)", ["f": f], paso: "Rellenar", limite: 600) as? [String: Any] else {
             throw Fallo(paso: "Rellenar", texto: "Vinted no ha respondido")
         }
         for p in r["pasos"] as? [[String: Any]] ?? [] {
             anotar(p["nombre"] as? String ?? "", p["ok"] as? Bool ?? false, p["detalle"] as? String ?? "")
         }
         try await n.revisar(paso: "Después de rellenar")
-        let fallos = r["fallos"] as? [String] ?? ["no se pudo comprobar"]
+        var fallos = r["fallos"] as? [String] ?? ["fotos (no se pudo comprobar)"]
+        if f["tolerar"] as? Bool == true {
+            let leves = fallos.filter { x in !["fotos", "título", "descripción"].contains { x.hasPrefix($0) } }
+            fallos.removeAll { leves.contains($0) }
+            if let k = cola.firstIndex(where: { $0.id == e.id }) {
+                for x in leves where !cola[k].avisos.contains(where: { $0.hasPrefix(x) }) { cola[k].avisos.append(x) }
+            }
+        }
         guard fallos.isEmpty else {
             throw Fallo(paso: "Comprobar el formulario", texto: "no quedó bien: " + fallos.joined(separator: ", ") + ". No he guardado esta.")
         }
-        // autorizado por tu toque en «Subir a borradores»: se pulsa una sola vez
+        // autorizado por tu toque al aceptar las fotos o en «Subir a borradores»: se pulsa una sola vez
+        if let k = cola.firstIndex(where: { $0.id == e.id }) { cola[k].antesDePulsar = previos }
         _ = try await n.js("return AV.guardarBorrador(f)", ["f": f], paso: "Pulsar «Guardar borrador»")
         anotar("«Guardar borrador» pulsado", true, "")
         var espera = 0  // Vinted sale del formulario cuando ha guardado
@@ -685,15 +763,23 @@ final class Modelo: ObservableObject {
             let nuevos = try await n.borradores(de: miembro).subtracting(previos)
             for id in nuevos {
                 let d = try await n.datosBorrador(id)
-                titulosBorradores[c.id, default: [:]][id] = d["titulo"] as? String ?? ""
                 if d["titulo"] as? String == e.titulo, d["fotos"] as? Int == f["numFotos"] as? Int {
-                    anotar("Borrador confirmado", true, id)
+                    let rotas = try await n.js("return await AV.fotosRotas()", paso: "Comprobar las fotos guardadas") as? Int ?? 0
+                    anotar("Borrador confirmado", rotas == 0, rotas == 0 ? "\(e.fotos.count) fotos" : "hay fotos que no cargan")
+                    if rotas > 0, let k = cola.firstIndex(where: { $0.id == e.id }) { cola[k].avisos.insert("FOTOS: alguna no carga", at: 0) }
+                    guardadas[huella] = id
+                    UserDefaults.standard.set(guardadas, forKey: "guardadas")
+                    sesiones[c.id] = (miembro, previos.union(nuevos))
                     return id
                 }
             }
             try await n.pausa(4)
         }
         throw Fallo(paso: "Confirmar en el perfil", texto: "Vinted salió del formulario, pero no encuentro el borrador. Míralo en tu perfil antes de reintentar.")
+    }
+
+    nonisolated private static func huella(_ d: Data) -> String {
+        SHA256.hash(data: d).prefix(12).map { String(format: "%02x", $0) }.joined()
     }
 
     private func comprobarCuenta(_ c: Cuenta, _ n: Navegador) async throws -> String {
@@ -724,10 +810,12 @@ struct Encargo: Identifiable {
     let id = UUID()
     let cuenta: Cuenta
     let ficha: [String: Any]
-    let fotos: [Data]
+    var fotos: [Data]
     let portada: UIImage
     let titulo: String
     let talla: String
+    var avisos: [String] = []             // lo que conviene mirar en el borrador
+    var antesDePulsar: Set<String>? = nil  // borradores que había al pulsar «Guardar borrador»
     var estado = Estado.pendiente
     var detalle = "Pendiente"
     var pasos: [Paso] = []
