@@ -43,6 +43,7 @@ struct Foto: Identifiable {
     var lectura = ""
     var jpeg: Data
     var imagen: UIImage
+    var grande: URL?  // copia temporal a tamaño completo para leer etiquetas; se borra al terminar el análisis
 
     init?(original: UIImage) {
         // se guarda como JPEG (no como mapa de bits): así caben en memoria varias prendas esperando a la vez
@@ -131,6 +132,7 @@ final class Modelo: ObservableObject {
     private var titulosBorradores: [UUID: [String: String]] = [:]  // por cuenta: id del borrador → título
 
     init() {
+        Modelo.borrarGrandes()
         if let d = UserDefaults.standard.data(forKey: "cuentas"),
            let c = try? JSONDecoder().decode([Cuenta].self, from: d) {
             cuentas = c
@@ -262,7 +264,8 @@ final class Modelo: ObservableObject {
             guard tanda?.id == id else { return }  // la has cancelado
             let d = try? await item.loadTransferable(type: Data.self)
             let r = await Task.detached(priority: .userInitiated) { () -> (Foto, UIImage, RasgosFoto?)? in
-                guard let d, let im = UIImage(data: d), let derecha = Modelo.reducir(im), let f = Foto(original: derecha) else { return nil }
+                guard let d, let im = UIImage(data: d), let derecha = Modelo.reducir(im), var f = Foto(original: derecha) else { return nil }
+                f.grande = Modelo.guardarGrande(d)
                 let e = 240 / max(derecha.size.width, derecha.size.height, 1)
                 let mini = derecha.preparingThumbnail(of: CGSize(width: derecha.size.width * e, height: derecha.size.height * e)) ?? f.imagen
                 let rasgo = derecha.cgImage.flatMap { try? Analizador.compartido().rasgosSeparar($0) }
@@ -310,7 +313,8 @@ final class Modelo: ObservableObject {
             var fotosNuevas = preparacion[i].fotos  // las de una tanda ya vienen cargadas
             for item in preparacion[i].items {
                 guard let d = try? await item.loadTransferable(type: Data.self), let im = UIImage(data: d),
-                      let derecha = Modelo.reducir(im), let f = Foto(original: derecha) else { continue }
+                      let derecha = Modelo.reducir(im), var f = Foto(original: derecha) else { continue }
+                f.grande = Modelo.guardarGrande(d)
                 fotosNuevas.append(f)
             }
             guard let k = preparacion.firstIndex(where: { $0.id == id }) else { continue }
@@ -321,7 +325,7 @@ final class Modelo: ObservableObject {
             }
             preparacion[k].fase = .analizando
             preparacion[k].detalle = "Analizando \(fotosNuevas.count) fotos…"
-            let imagenes = fotosNuevas.compactMap { f in f.original.cgImage.map { Imagen(cg: $0) } }
+            let imagenes = fotosNuevas.compactMap { f in f.original.cgImage.map { Imagen(cg: $0, grande: f.grande) } }
             let resultado = await Task.detached(priority: .userInitiated) { () -> Result<Propuesta, Error> in
                 Result(catching: { try Analizador.compartido().analizar(imagenes) })
             }.value
@@ -345,6 +349,7 @@ final class Modelo: ObservableObject {
         }
         UIApplication.shared.isIdleTimerDisabled = colaActiva
         preparando = false
+        if tanda == nil { Modelo.borrarGrandes() }
     }
 
     /// Abre en la ficha una prenda ya analizada (la que eliges, o la primera lista).
@@ -394,6 +399,19 @@ final class Modelo: ObservableObject {
         }
     }
 
+    nonisolated private static var carpetaGrandes: URL {
+        FileManager.default.temporaryDirectory.appendingPathComponent("lectura", isDirectory: true)
+    }
+
+    /// Copia temporal de tu foto tal cual, solo dentro del iPhone: nunca se sube.
+    nonisolated static func guardarGrande(_ d: Data) -> URL? {
+        try? FileManager.default.createDirectory(at: carpetaGrandes, withIntermediateDirectories: true)
+        let u = carpetaGrandes.appendingPathComponent(UUID().uuidString)
+        return (try? d.write(to: u)) == nil ? nil : u
+    }
+
+    nonisolated static func borrarGrandes() { try? FileManager.default.removeItem(at: carpetaGrandes) }
+
     /// 2048 px como máximo: igual que la app web. Aplica la orientación de la cámara y quita la ubicación.
     nonisolated static func reducir(_ im: UIImage) -> UIImage? {
         let lado = max(im.size.width, im.size.height)
@@ -412,7 +430,7 @@ final class Modelo: ObservableObject {
         guard !fotos.isEmpty else { return }
         analizando = true
         mensaje = "Analizando \(fotos.count) fotos en el iPhone…"
-        let imagenes = fotos.compactMap { f in f.original.cgImage.map { Imagen(cg: $0) } }
+        let imagenes = fotos.compactMap { f in f.original.cgImage.map { Imagen(cg: $0, grande: f.grande) } }
         do {
             let p = try await Task.detached(priority: .userInitiated) {
                 try Analizador.compartido().analizar(imagenes)

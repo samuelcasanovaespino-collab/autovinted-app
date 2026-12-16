@@ -1,4 +1,5 @@
 import CoreImage
+import ImageIO
 import CoreML
 import UIKit
 import Vision
@@ -8,7 +9,10 @@ import Vision
 /// - el lector de texto de Apple (Vision) para la marca, la talla y el modelo escritos en las etiquetas.
 /// Nada se inventa: lo dudoso va a «revisar».
 
-struct Imagen: @unchecked Sendable { let cg: CGImage }
+struct Imagen: @unchecked Sendable {
+    let cg: CGImage
+    var grande: URL? = nil  // tu foto a tamaño completo, solo para leer la letra pequeña
+}
 
 struct Opcion: Sendable, Hashable {
     let nombre: String
@@ -509,9 +513,10 @@ final class Analizador: @unchecked Sendable {
         let letra = #"(?<![A-Za-z0-9])(?<![A-Za-z]['’´`.&])(XXXL|XXL|XL|XS|S|M|L)(?![A-Za-z0-9]|['’´`.&][A-Za-z])(?!\s(?:2[6-9]|3[0-8])(?!\d))"#
         // votación: una letra suelta o repetida pesa más que una letra perdida (ruido del OCR en la etiqueta
         // de lavado); y la talla europea en números (48/50) apoya a su letra. «USA/UK M · M · EU 48/50» → M.
+        let conRotulo = #"(?i:\b(?:size|talla|taille|eur?|uk|usa?))[\s:./]+"# + letra + "$"  // «SIZE M», «TALLA: L»
         var votos: [String: Int] = [:]
         for t in lineas where t.count <= 20 {
-            for m in RX.todos(letra, t) { votos[m, default: 0] += RX.buscar("^" + letra + #"(\s*/.*)?$"#, t) != nil ? 2 : 1 }
+            for m in RX.todos(letra, t) { votos[m, default: 0] += RX.buscar("^" + letra + #"(\s*/.*)?$"#, t) != nil || RX.buscar(conRotulo, t) != nil ? 2 : 1 }
             if let par = RX.buscar(#"(?<!\d)(4[4-9]|5[0-8])\s*/\s*(4[4-9]|5[0-8])(?!\d)"#, t),
                let n = Int(par[1]), let l = Self.letraDeNumero(n, tipo: nil) { votos[l, default: 0] += 2 }
         }
@@ -608,6 +613,43 @@ final class Analizador: @unchecked Sendable {
         return partes.joined(separator: "\n")
     }
 
+    // MARK: zoom para leer
+
+    /// La foto a tamaño completo (hasta 4032 px) y derecha según la cámara. Si ya no está, vale la reducida.
+    static func completa(_ f: Imagen) -> CGImage {
+        guard let u = f.grande, let s = CGImageSourceCreateWithURL(u as CFURL, nil) else { return f.cg }
+        let op: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true,
+                                   kCGImageSourceCreateThumbnailWithTransform: true,
+                                   kCGImageSourceThumbnailMaxPixelSize: 4032]
+        return CGImageSourceCreateThumbnailAtIndex(s, 0, op as CFDictionary) ?? f.cg
+    }
+
+    /// Lee la foto por trozos solapados sin reducirla, como cuando haces zoom para ver una etiqueta. La foto no cambia.
+    /// Cada línea cuenta una vez aunque salga en dos trozos (pruebas/probar_zoom_lectura.py).
+    func leerConZoom(_ cg: CGImage, giro: Int) -> String {
+        let im = Giro.rotar(cg, giro)
+        let lado = 1600
+        func inicios(_ n: Int) -> [Int] {
+            guard n > lado else { return [0] }
+            let huecos = Int((Double(n - lado) / 1430).rounded(.up))
+            return (0...huecos).map { $0 * (n - lado) / huecos }
+        }
+        var lineas: [String] = []
+        for y in inicios(im.height) {
+            for x in inicios(im.width) {
+                autoreleasepool {
+                    let r = CGRect(x: x, y: y, width: min(lado, im.width - x), height: min(lado, im.height - y))
+                    guard let trozo = im.cropping(to: r) else { return }
+                    for l in ocr(trozo, pequeno: true).texto.components(separatedBy: "\n") {
+                        let t = l.trimmingCharacters(in: .whitespaces)
+                        if !t.isEmpty && !lineas.contains(t) { lineas.append(t) }
+                    }
+                }
+            }
+        }
+        return lineas.joined(separator: "\n")
+    }
+
     // MARK: análisis completo (ficha_app.analizar)
 
     func analizar(_ fotos: [Imagen]) throws -> Propuesta {
@@ -684,7 +726,8 @@ final class Analizador: @unchecked Sendable {
                 }
             }
         }
-        let ev = marcas(Array(textos.values))
+        var ev = marcas(Array(textos.values))
+        let evSinZoom = ev
         for i in fotos.indices where vistas[i] == "detalle" {  // un detalle con texto (no solo un logo) es una etiqueta
             let t = (textos[i] ?? "").trimmingCharacters(in: .whitespacesAndNewlines)
             let soloMarca = !t.isEmpty && t.split(whereSeparator: \.isWhitespace).allSatisfy { w in
@@ -694,8 +737,34 @@ final class Analizador: @unchecked Sendable {
         }
         var lectura = interpretar(fotos.indices.filter { vistas[$0] == "etiqueta" }.compactMap { textos[$0] })
         var tallaBorrosa = false
+        // falta la talla o la marca: se vuelve a leer haciendo zoom, primero las etiquetas, luego los detalles y la prenda
+        var marcaConZoom = false
+        if lectura.talla == nil || ev.legibles.isEmpty {
+            let faltaMarca = ev.legibles.isEmpty
+            let soloEtiquetas = lectura.posible != nil && !faltaMarca  // ya hay un número en la etiqueta
+            let grupos = soloEtiquetas ? ["etiqueta"] : ["etiqueta", "detalle", "general"]
+            let candidatas = grupos.flatMap { g in fotos.indices.filter { vistas[$0] == g } }.prefix(6)
+            var zoom: [Int: String] = [:]
+            for i in candidatas {
+                let t = autoreleasepool { leerConZoom(Self.completa(fotos[i]), giro: giros[i]) }
+                guard !t.isEmpty else { continue }
+                zoom[i] = t
+                if faltaMarca && !marcaConZoom {
+                    let e = marcas(Array(textos.values) + [t])
+                    if !e.legibles.isEmpty { ev = e; marcaConZoom = true }
+                }
+                // al hacer zoom también sale ruido: solo vale una talla clara y siempre se pide confirmarla; si la
+                // etiqueta ya dio un número, no la cambia una letra suelta de otra foto
+                if lectura.talla == nil && (lectura.posible == nil || vistas[i] == "etiqueta") {
+                    let z = interpretar([t], minimo: 2)
+                    if z.talla != nil { lectura = z; tallaBorrosa = true }
+                }
+                if lectura.talla != nil && !ev.legibles.isEmpty { break }
+            }
+            for (i, t) in zoom { textos[i] = [textos[i] ?? "", t].filter { !$0.isEmpty }.joined(separator: "\n") }
+        }
         if lectura.talla == nil {  // sin letra clara: se mira mejor (si solo salió un número, la letra lo sustituye)
-            let extra = fotos.indices.filter { vistas[$0] == "etiqueta" }.map { buscarTalla(fotos[$0].cg, giro: giros[$0]) }
+            let extra = fotos.indices.filter { vistas[$0] == "etiqueta" }.map { i in autoreleasepool { buscarTalla(Self.completa(fotos[i]), giro: giros[i]) } }
             // la segunda pasada lee con contraste y en negativo: sale ruido (una «S» suelta…), así que solo vale
             // una letra que aparezca clara (sola en su línea, repetida o con su talla europea)
             let segunda = interpretar(extra, minimo: 2)
@@ -747,6 +816,7 @@ final class Analizador: @unchecked Sendable {
         for f in logos { for (k, v) in f { maximo[k] = max(maximo[k] ?? 0, v) } }
         let logo1 = ordenadas(maximo).first
         let logo = (logo1 != nil && logo1!.nombre != "(sin logo)" && logo1!.prob >= 0.45) ? logo1!.nombre : ""
+        if marcaConZoom && !logo.isEmpty && ev.legibles[logo] == nil { ev = evSinZoom; marcaConZoom = false }  // manda el logo
         if let marca = ev.legibles.max(by: { $0.value < $1.value })?.key {
             let n = ev.legibles[marca] ?? 1
             p.marca = marca
@@ -754,7 +824,7 @@ final class Analizador: @unchecked Sendable {
             if ev.legibles.count > 1 {
                 revisar["marca"] = "Se leen varias marcas: \(ev.legibles.keys.sorted().joined(separator: ", ")). Confirma cuál es."
             } else if n == 1 && logo != marca {
-                revisar["marca"] = "Marca leída en una sola foto: confírmala"
+                revisar["marca"] = marcaConZoom ? "Marca leída haciendo zoom: confírmala" : "Marca leída en una sola foto: confírmala"
             }
         } else if let a = ev.aproximadas.first {
             if !logo.isEmpty && logo != a.marca {
