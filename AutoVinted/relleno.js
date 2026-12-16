@@ -235,6 +235,7 @@
   const errorFoto = () => [...document.querySelectorAll("p, span, div, h3, h4")].some((e) => !e.children.length && visible(e) &&
     /(error|fallo)\s+(al\s+)?(carga|subi)|no se (ha podido|han podido|pudo|pudieron) (cargar|subir)/i.test(e.textContent));
 
+  let hechos = 0;  // fotos y campos terminados: la app lo consulta para enseñar el avance
   async function subirUna(f, i) {
     const selector = () => tid("add-photos-input") || q('input[type=file][accept*="image"]');
     for (let intento = 1; ; intento++) {
@@ -266,7 +267,7 @@
     if (numFotos()) throw new Error("el formulario ya tenía fotos");
     const lista = fotos;
     fotos = [];
-    for (let i = 0; i < lista.length; i++) await subirUna(lista[i], i);  // de una en una: también asegura el orden
+    for (let i = 0; i < lista.length; i++) { await subirUna(lista[i], i); hechos++; }  // de una en una: también asegura el orden
     if (numFotos() !== lista.length) throw new Error(`han subido ${numFotos()} de ${lista.length}`);
     return `${lista.length}` + (sinMedidor ? " (sin confirmar el envío)" : ", envío terminado");
   }
@@ -297,9 +298,11 @@
 
   async function rellenar(f) {
     const pasos = [];
+    hechos = 0;
     const paso = async (nombre, fn) => {
       try { pasos.push({ nombre, ok: true, detalle: String((await fn()) || "") }); }
       catch (e) { pasos.push({ nombre, ok: false, detalle: (e && e.message) || String(e) }); }
+      hechos++;
     };
     await paso("Fotos", subirFotos);
     await paso("Título", async () => poner(tid("title--input"), f.titulo));
@@ -365,5 +368,5 @@
     return true;
   }
 
-  window.AV = { estado, miembro, borradores, foto, rellenar, leer, fotosRotas, guardarBorrador };
+  window.AV = { avance: () => hechos, estado, miembro, borradores, foto, rellenar, leer, fotosRotas, guardarBorrador };
 })();

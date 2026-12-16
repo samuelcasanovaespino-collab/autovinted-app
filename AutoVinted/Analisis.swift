@@ -169,7 +169,7 @@ final class Analizador: @unchecked Sendable {
     private let restriccion: MLImageConstraint
     private let textos: [String: [String: [Float]]]
     private let datos = Datos.actual
-    private static let ci = CIContext()
+    private static let ci = CIContext(options: [.useSoftwareRenderer: true])  // sin gráfica: en segundo plano iOS no la deja
     private static var unico: Analizador?
     private static let cerrojo = NSLock()
 
@@ -192,7 +192,7 @@ final class Analizador: @unchecked Sendable {
             throw FalloAnalisis.sinModelo
         }
         let conf = MLModelConfiguration()
-        conf.computeUnits = .all
+        conf.computeUnits = .cpuAndNeuralEngine
         modelo = try MLModel(contentsOf: url, configuration: conf)
         guard let r = modelo.modelDescription.inputDescriptionsByName["imagen"]?.imageConstraint else {
             throw FalloAnalisis.sinModelo

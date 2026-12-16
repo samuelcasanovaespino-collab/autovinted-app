@@ -26,6 +26,7 @@ final class Navegador: NSObject, WKNavigationDelegate, WKUIDelegate {
     init(almacen: UUID) {
         let conf = WKWebViewConfiguration()
         conf.websiteDataStore = WKWebsiteDataStore(forIdentifier: almacen)
+        conf.preferences.inactiveSchedulingPolicy = .none  // que no se congele al no verse
         if let url = Bundle.main.url(forResource: "relleno", withExtension: "js"),
            let js = try? String(contentsOf: url, encoding: .utf8) {
             conf.userContentController.addUserScript(
@@ -104,7 +105,12 @@ final class Navegador: NSObject, WKNavigationDelegate, WKUIDelegate {
                 }
             }
             Task { @MainActor in
-                try? await Task.sleep(nanoseconds: UInt64(segundos * 1_000_000_000))
+                // segundo a segundo: el tiempo que el iPhone tenga la app congelada no cuenta
+                var quedan = segundos
+                while quedan > 0 && !hecho.ya {
+                    try? await Task.sleep(nanoseconds: 1_000_000_000)
+                    quedan -= 1
+                }
                 if !hecho.ya {
                     hecho.ya = true
                     cont.resume(throwing: Fallo(paso: paso, texto: "Vinted no ha respondido en \(Int(segundos)) segundos. Mira la pestaña Vinted y vuelve a intentarlo."))

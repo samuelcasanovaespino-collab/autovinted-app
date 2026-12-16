@@ -6,6 +6,8 @@ import WebKit
 struct AutoVintedApp: App {
     @StateObject private var modelo = Modelo()
 
+    init() { Fondo.compartido.registrar() }
+
     var body: some Scene {
         WindowGroup { Principal().environmentObject(modelo) }
     }
@@ -39,6 +41,7 @@ struct VistaWeb: UIViewRepresentable {
 
 struct Principal: View {
     @EnvironmentObject var m: Modelo
+    @Environment(\.scenePhase) private var fase
     @State private var pestana = 0
 
     var body: some View {
@@ -51,6 +54,9 @@ struct Principal: View {
                 .tabItem { Label("Cuentas", systemImage: "person.2") }.tag(2)
         }
         .onAppear { if m.cuentas.isEmpty { pestana = 2 } }
+        .onChange(of: fase) { _, f in
+            if f == .background { Fondo.compartido.alFondo() } else if f == .active { Fondo.compartido.alFrente() }
+        }
     }
 }
 
@@ -203,7 +209,7 @@ struct PantallaPrenda: View {
                     Text(m.preparacion.isEmpty ? "Prendas" : "En preparación (\(m.preparacion.count))")
                 } footer: {
                     Text("Elige seguidas las fotos de cada prenda, empezando por su portada. " + (m.automatico
-                         ? "Al aceptar, la app rellena todo y lo guarda en borradores de la cuenta de arriba, sin preguntar nada más. Nunca publica."
+                         ? "Al aceptar, la app rellena todo y lo guarda en borradores de la cuenta de arriba, sin preguntar nada más. Puedes salir de la app, pero no la cierres deslizándola: si se para, sigue al abrirla. Nunca publica."
                          : "La app las separa sin cambiar tu orden y lo compruebas antes de analizar."))
                 }
                 if !m.cola.isEmpty { seccionCola }
@@ -357,7 +363,7 @@ struct PantallaPrenda: View {
                 Button("Subir \(n) \(n == 1 ? "prenda" : "prendas") a borradores") { preguntar = true }.bold()
             }
             if m.colaActiva {
-                HStack { ProgressView(); Text("Subiendo… deja la app abierta. Puedes seguir añadiendo prendas.").font(.footnote) }
+                HStack { ProgressView(); Text("Subiendo… Puedes seguir añadiendo prendas o salir de la app sin cerrarla.").font(.footnote) }
                 Button("Ver Vinted", action: verVinted)
                 if m.cola.contains(where: { $0.estado == .autorizado }) { Button("Parar después de esta") { m.pararCola() } }
             } else if m.cola.contains(where: { $0.estado == .guardado }) {
