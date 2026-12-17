@@ -8,7 +8,7 @@ func ficha(_ marca: String, _ talla: String, _ color: String, _ precio: Double, 
     FichaVinted(["titulo": "x", "categoria": categoria, "marca": marca, "talla": talla, "color": color,
                  "precio": String(format: "%.2f", precio).replacingOccurrences(of: ".", with: ",") + " €", "fotos": 5])
 }
-func reg(_ n: Int, tipo: String = "Chinos", etiqueta: String = "", _ v: [Float] = [], _ a: FichaVinted, _ b: FichaVinted?) -> Registro {
+func reg(_ n: Int, tipo: String = "Chinos", etiqueta: String = "", v: [Float] = [], _ a: FichaVinted, _ b: FichaVinted?) -> Registro {
     var r = Registro(id: "\(n)", cuenta: UUID(), puesto: a)
     r.tipo = tipo; r.etiqueta = etiqueta; r.clase = "W"; r.vector = v; r.ahora = b; r.tipoAhora = tipo
     return r
@@ -38,8 +38,8 @@ ok(Lecciones.marca([m1, m1], propuesta: "gap") == "Gant", "corregida dos veces, 
 ok(Lecciones.marcasNuevas([m1, m1, p1]) == ["Gant"], "marcas que has escrito tú")
 
 let gris: [Float] = [1, 0], otro: [Float] = [0, 1]
-let c1 = reg(1, gris, ficha("", "M", "Gris", 15), ficha("", "M", "Negro", 15)), c2 = reg(2, gris, ficha("", "M", "Gris", 15), ficha("", "M", "Negro", 15))
-let c3 = reg(3, gris, ficha("", "M", "Gris", 15), ficha("", "M", "Gris", 15))
+let c1 = reg(1, v: gris, ficha("", "M", "Gris", 15), ficha("", "M", "Negro", 15)), c2 = reg(2, v: gris, ficha("", "M", "Gris", 15), ficha("", "M", "Negro", 15))
+let c3 = reg(3, v: gris, ficha("", "M", "Gris", 15), ficha("", "M", "Gris", 15))
 func color(_ l: [Registro], _ p: String, _ v: [Float]) -> String? {
     Lecciones.parecidas(l, propuesto: p, vector: v, puesto: { $0.puesto.color }, ahora: { $0.ahora?.color })
 }
