@@ -154,6 +154,7 @@ struct PantallaPrenda: View {
                         ForEach(m.cuentas) { Text($0.nombre).tag(Optional($0.id)) }
                     }
                     Toggle("Subir solo a borradores", isOn: $m.automatico)
+                    Toggle("Recortar el fondo que sobra", isOn: $m.recortar)
                 }
                 Section {
                     if let t = m.tanda {
@@ -224,6 +225,9 @@ struct PantallaPrenda: View {
                                             Button { m.girar(f.id, 90) } label: { Label("Girar a la derecha", systemImage: "rotate.right") }
                                             Button { m.girar(f.id, -90) } label: { Label("Girar a la izquierda", systemImage: "rotate.left") }
                                             Button { m.girar(f.id, 180) } label: { Label("Dar la vuelta", systemImage: "arrow.up.arrow.down") }
+                                            if f.recorte != nil {
+                                                Button { m.quitarRecorte(f.id) } label: { Label("Volver a la foto original", systemImage: "arrow.uturn.backward") }
+                                            }
                                             if f.inclinacion != 0 {
                                                 Button { m.quitarInclinacion(f.id) } label: { Label("Quitar el enderezado fino", systemImage: "arrow.uturn.backward") }
                                             }

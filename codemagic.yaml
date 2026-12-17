@@ -30,6 +30,11 @@ workflows:
           mkdir -p AutoVinted/Modelo
           cp -R modelo_salida/. AutoVinted/Modelo/
           rm -f AutoVinted/Modelo/.huella
+      - name: Comprobar el recorte (igual que en el portátil)
+        script: |
+          set -e
+          swiftc -O AutoVinted/Recorte.swift comprobar/main.swift -o comprobar/recorte
+          ./comprobar/recorte comprobar/esperado.json
       - name: Datos privados
         script: |
           set -e

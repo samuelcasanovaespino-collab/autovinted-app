@@ -64,11 +64,21 @@ struct Foto: Identifiable {
 
     var inclinacion = 0.0  // enderezado fino (grados) después del giro
 
+    var recorte: CGRect?  // en fracciones de «original»; nil: la foto entera
+
+    /// Trozo de la foto que marca el recorte (solo quita fondo).
+    static func recortar(_ cg: CGImage, _ r: CGRect?) -> CGImage {
+        guard let r else { return cg }
+        let w = CGFloat(cg.width), h = CGFloat(cg.height)
+        return cg.cropping(to: CGRect(x: r.minX * w, y: r.minY * h, width: r.width * w, height: r.height * h).integral) ?? cg
+    }
+
     func girada(_ g: Int, inclinacion inc: Double? = nil) -> Foto {
         var f = self
         f.giro = ((g % 360) + 360) % 360
         if let inc { f.inclinacion = inc }
-        guard let cg = original.cgImage else { return f }
+        guard let entera = original.cgImage else { return f }
+        let cg = Foto.recortar(entera, recorte)
         let im = UIImage(cgImage: Giro.inclinar(Giro.rotar(cg, f.giro), f.inclinacion))
         if let d = im.jpegData(compressionQuality: 0.86) {
             f.imagen = UIImage(data: d) ?? im
@@ -108,6 +118,10 @@ final class Modelo: ObservableObject {
     /// Eliges las fotos, aceptas y la app rellena y guarda en borradores sin preguntar (petición del usuario, 16-12-2026).
     @Published var automatico = UserDefaults.standard.object(forKey: "automatico") as? Bool ?? true {
         didSet { UserDefaults.standard.set(automatico, forKey: "automatico") }
+    }
+    /// Quitar el fondo que sobra en las fotos con la prenda entera (petición del usuario, 17-12-2026). Apagado de inicio.
+    @Published var recortar = UserDefaults.standard.bool(forKey: "recortar") {
+        didSet { UserDefaults.standard.set(recortar, forKey: "recortar") }
     }
     @Published var fotos: [Foto] = []
     @Published var tipo = "Sudadera capucha"
@@ -335,6 +349,7 @@ final class Modelo: ObservableObject {
             let r = await Task.detached(priority: .userInitiated) { () -> (Foto, UIImage, RasgosFoto?)? in
                 guard let d, let im = UIImage(data: d), let derecha = Modelo.reducir(im), var f = Foto(original: derecha) else { return nil }
                 f.grande = Modelo.guardarGrande(d)
+                f.recorte = derecha.cgImage.flatMap { Recorte.propuesto($0) }
                 let e = 240 / max(derecha.size.width, derecha.size.height, 1)
                 let mini = derecha.preparingThumbnail(of: CGSize(width: derecha.size.width * e, height: derecha.size.height * e)) ?? f.imagen
                 let rasgo = derecha.cgImage.flatMap { try? Analizador.compartido().rasgosSeparar($0) }
@@ -366,8 +381,15 @@ final class Modelo: ObservableObject {
         if t.inicios.contains(i) { tanda?.inicios.remove(i) } else { tanda?.inicios.insert(i) }
     }
 
-    func confirmarTanda() {
+    /// En una foto suelta: la recortada o la original.
+    func alternarRecorte(_ i: Int) {
         guard let t = tanda else { return }
+        if t.enteras.contains(i) { tanda?.enteras.remove(i) } else { tanda?.enteras.insert(i) }
+    }
+
+    func confirmarTanda() {
+        guard var t = tanda else { return }
+        for i in t.fotos.indices where !recortar || t.enteras.contains(i) { t.fotos[i].recorte = nil }
         for g in t.grupos {
             var p = EnPreparacion(items: [], fotos: Array(t.fotos[g]), detalle: "En espera", sola: automatico ? cuenta : nil)
             p.fotos = Guardado.guardarPrenda(p)  // desde aquí, aunque se cierre la app no se pierde
@@ -389,6 +411,9 @@ final class Modelo: ObservableObject {
                 guard let d = try? await item.loadTransferable(type: Data.self), let im = UIImage(data: d),
                       let derecha = Modelo.reducir(im), var f = Foto(original: derecha) else { continue }
                 f.grande = Modelo.guardarGrande(d)
+                if recortar, let cg = derecha.cgImage {
+                    f.recorte = await Task.detached(priority: .userInitiated) { Recorte.propuesto(cg) }.value
+                }
                 fotosNuevas.append(f)
             }
             guard let k = preparacion.firstIndex(where: { $0.id == id }) else { continue }
@@ -572,8 +597,8 @@ final class Modelo: ObservableObject {
         guard p.orden.count == fotos.count else { return }
         var nuevas: [Foto] = []
         for i in p.orden {
-            // solo giros de 90°: nunca se recorta ni se amplía la foto (el enderezado fino recortaba y parecía un zoom;
-            // el usuario no lo quiere, 13-12-2026)
+            // solo giros de 90° (el enderezado fino recortaba y parecía un zoom; el usuario no lo quiere, 13-12-2026) y,
+            // si lo tienes encendido, el recorte del fondo que sobra
             var f = fotos[i].girada(p.giros[i], inclinacion: 0)
             f.giroPropuesto = f.giro
             f.vista = p.vistas[i]
@@ -665,6 +690,12 @@ final class Modelo: ObservableObject {
     func quitarInclinacion(_ id: UUID) {
         guard let i = fotos.firstIndex(where: { $0.id == id }) else { return }
         fotos[i] = fotos[i].girada(fotos[i].giro, inclinacion: 0)
+    }
+
+    func quitarRecorte(_ id: UUID) {
+        guard let i = fotos.firstIndex(where: { $0.id == id }) else { return }
+        fotos[i].recorte = nil
+        fotos[i] = fotos[i].girada(fotos[i].giro)
     }
 
     func hacerPortada(_ id: UUID) {

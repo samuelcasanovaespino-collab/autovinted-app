@@ -15,6 +15,7 @@ enum Guardado {
         var detalle = ""
         var fecha = Date()
         var fotos = 0
+        var recortes: [[Double]]?  // de cada foto: x, y, ancho y alto; vacío si va entera
     }
 
     private static var raiz: URL {
@@ -103,7 +104,8 @@ enum Guardado {
             let destino = dir.appendingPathComponent(nombre + ".grande")
             if let g = fotos[i].grande, g != destino, (try? FileManager.default.moveItem(at: g, to: destino)) != nil { fotos[i].grande = destino }
         }
-        escribir(Nota(cuenta: c, fotos: fotos.count), dir)
+        let recortes = fotos.map { f in f.recorte.map { [Double($0.minX), Double($0.minY), Double($0.width), Double($0.height)] } ?? [] }
+        escribir(Nota(cuenta: c, fotos: fotos.count, recortes: recortes), dir)
         return fotos
     }
 
@@ -116,6 +118,9 @@ enum Guardado {
                 guard let d = try? Data(contentsOf: dir.appendingPathComponent(nombre + ".jpg")), var f = Foto(jpeg: d) else { return nil }
                 let g = dir.appendingPathComponent(nombre + ".grande")
                 if FileManager.default.fileExists(atPath: g.path) { f.grande = g }
+                if let r = n.recortes, r.indices.contains(i), r[i].count == 4 {
+                    f.recorte = CGRect(x: r[i][0], y: r[i][1], width: r[i][2], height: r[i][3])
+                }
                 return f
             }
             guard fotos.count == n.fotos, !fotos.isEmpty else { return nil }

@@ -95,6 +95,7 @@ struct Tanda: Identifiable {
     var fotos: [Foto] = []
     var miniaturas: [UIImage] = []
     var inicios: Set<Int> = [0]
+    var enteras: Set<Int> = []  // fotos en las que has preferido la original
 
     /// Tramos de fotos seguidas, uno por prenda.
     var grupos: [Range<Int>] {
@@ -108,6 +109,18 @@ struct PantallaSeparar: View {
     @State private var descartar = false
     private let columnas = [GridItem(.adaptive(minimum: 72), spacing: 8)]
 
+    private func recortada(_ t: Tanda, _ i: Int) -> Bool { m.recortar && t.fotos[i].recorte != nil && !t.enteras.contains(i) }
+
+    private func vista(_ t: Tanda, _ i: Int) -> UIImage {
+        guard recortada(t, i), let cg = t.miniaturas[i].cgImage else { return t.miniaturas[i] }
+        return UIImage(cgImage: Foto.recortar(cg, t.fotos[i].recorte))
+    }
+
+    private func grande(_ t: Tanda, _ i: Int) -> UIImage {
+        guard recortada(t, i), let cg = t.fotos[i].original.cgImage else { return t.fotos[i].original }
+        return UIImage(cgImage: Foto.recortar(cg, t.fotos[i].recorte))
+    }
+
     var body: some View {
         NavigationStack {
             ScrollView {
@@ -115,6 +128,17 @@ struct PantallaSeparar: View {
                     VStack(alignment: .leading, spacing: 18) {
                         Text("Toca una foto para que ahí empiece otra prenda. Toca la primera foto de una prenda para juntarla con la anterior.")
                             .font(.footnote).foregroundStyle(.secondary)
+                        let n = t.fotos.filter { $0.recorte != nil }.count
+                        if n > 0 {
+                            Toggle(isOn: $m.recortar) {
+                                VStack(alignment: .leading) {
+                                    Text("Recortar el fondo que sobra")
+                                    Text(m.recortar ? "\(n - t.enteras.count) de \(t.fotos.count) fotos, las que llevan ✂. Mantén pulsada una para verla grande o volver a la original."
+                                         : "\(n) de \(t.fotos.count) fotos se pueden encuadrar mejor.")
+                                        .font(.footnote).foregroundStyle(.secondary)
+                                }
+                            }
+                        }
                         if t.sinAbrir > 0 {
                             Label("\(t.sinAbrir) fotos no se han podido abrir y no están aquí", systemImage: "exclamationmark.triangle.fill")
                                 .font(.footnote).foregroundStyle(.orange)
@@ -128,16 +152,31 @@ struct PantallaSeparar: View {
                                 LazyVGrid(columns: columnas, alignment: .leading, spacing: 8) {
                                     ForEach(g, id: \.self) { i in
                                         Button { m.alternarInicio(i) } label: {
-                                            Image(uiImage: t.miniaturas[i]).resizable().scaledToFill()
+                                            Image(uiImage: vista(t, i)).resizable().scaledToFill()
                                                 .frame(width: 72, height: 96).clipShape(RoundedRectangle(cornerRadius: 8))
                                                 .overlay {
                                                     if i == g.lowerBound {
                                                         RoundedRectangle(cornerRadius: 8).stroke(Color.accentColor, lineWidth: 3)
                                                     }
                                                 }
+                                                .overlay(alignment: .bottomTrailing) {
+                                                    if recortada(t, i) {
+                                                        Image(systemName: "scissors").font(.caption2).foregroundStyle(.white)
+                                                            .padding(4).background(.black.opacity(0.6), in: Circle()).padding(3)
+                                                    }
+                                                }
+                                        }
+                                        .contextMenu {
+                                            if m.recortar && t.fotos[i].recorte != nil {
+                                                Button { m.alternarRecorte(i) } label: {
+                                                    Label(recortada(t, i) ? "Usar la foto original" : "Usar la recortada",
+                                                          systemImage: recortada(t, i) ? "arrow.uturn.backward" : "crop")
+                                                }
+                                            }
+                                        } preview: {
+                                            Image(uiImage: grande(t, i)).resizable().scaledToFit()
                                         }
                                         .buttonStyle(.plain)
-                                        .disabled(i == 0)
                                         .accessibilityLabel(i == g.lowerBound ? "Foto \(i + 1), empieza la prenda \(k + 1)" : "Foto \(i + 1)")
                                     }
                                 }
