@@ -81,7 +81,7 @@ struct SeccionCorrecciones: View {
                     }
             }
         } header: {
-            Text("Lo que corriges")
+            Text("Lo que corriges en la app")
         } footer: {
             Text("Se guarda solo en este iPhone.")
         }

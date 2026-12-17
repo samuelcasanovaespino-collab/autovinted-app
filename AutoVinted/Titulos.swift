@@ -204,6 +204,7 @@ enum Titulos {
 
     /// Precio orientativo: mediana de tus anuncios del mismo tipo (y marca, si hay) o la regla local.
     static func precio(tipo: String, marca: String) -> (Int, String) {
+        if let p = Lecciones.precio(Aprendido.registros, tipo: tipo, marca: marca) { return (p, "lo que pusiste tú en prendas así") }
         if let t = datos.precios[tipo] {
             if !marca.isEmpty, let p = t[marca.lowercased()], p.count == 2 {
                 return (p[0], "mediana de \(p[1]) anuncios tuyos de \(tipo) de \(marca)")

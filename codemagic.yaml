@@ -35,6 +35,11 @@ workflows:
           set -e
           swiftc -O AutoVinted/Recorte.swift comprobar/main.swift -o comprobar/recorte
           ./comprobar/recorte comprobar/esperado.json
+      - name: Comprobar lo que aprende
+        script: |
+          set -e
+          swiftc -O AutoVinted/Aprendido.swift comprobar/aprender/main.swift -o comprobar/aprende
+          ./comprobar/aprende
       - name: Datos privados
         script: |
           set -e

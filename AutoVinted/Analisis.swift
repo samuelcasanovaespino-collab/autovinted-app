@@ -460,7 +460,7 @@ final class Analizador: @unchecked Sendable {
 
     private var nombresMarca: [(clave: String, marca: String)] {
         var vistas = Set<String>(), r: [(clave: String, marca: String)] = []
-        for m in datos.marcas {
+        for m in datos.marcas + Lecciones.marcasNuevas(Aprendido.registros) {
             let k = m.lowercased().replacingOccurrences(of: "'", with: "")
             if vistas.insert(k).inserted { r.append((clave: k, marca: (m == "Levis" || m == "Levi's") ? "Levi's" : m)) }
         }

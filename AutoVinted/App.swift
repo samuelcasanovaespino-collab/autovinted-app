@@ -55,7 +55,13 @@ struct Principal: View {
         }
         .onAppear { if m.cuentas.isEmpty { pestana = 2 } }
         .onChange(of: fase) { _, f in
-            if f == .background { Fondo.compartido.alFondo() } else if f == .active { Fondo.compartido.alFrente() }
+            if f == .background { Fondo.compartido.alFondo() } else if f == .active {
+                Fondo.compartido.alFrente()
+                Task {
+                    try? await Task.sleep(nanoseconds: 6_000_000_000)  // si vas a añadir prendas, eso va primero
+                    await m.mirarCambios()
+                }
+            }
         }
     }
 }
@@ -95,6 +101,7 @@ struct PantallaCuentas: View {
                     }
                 }
                 if !m.mensaje.isEmpty { Section("Resultado") { Text(m.mensaje) } }
+                SeccionAprendido()
                 SeccionCorrecciones()
                 Section {
                     Text("Escribes tu contraseña y los códigos en la propia página de Vinted. AutoVinted no los lee ni los guarda; la sesión se queda solo en este iPhone.")
@@ -154,15 +161,17 @@ struct PantallaPrenda: View {
                         ForEach(m.cuentas) { Text($0.nombre).tag(Optional($0.id)) }
                     }
                     Toggle("Subir solo a borradores", isOn: $m.automatico)
+                    if m.automatico { Toggle("Comprobar los grupos antes de subir", isOn: $m.comprobarGrupos) }
                     Toggle("Recortar el fondo que sobra", isOn: $m.recortar)
                 }
+                SeccionCorte()
                 Section {
                     if let t = m.tanda {
                         HStack {
                             ProgressView(value: Double(t.hechas), total: Double(max(t.total, 1))) {
                                 Text("Separando las prendas: \(t.hechas) de \(t.total) fotos").font(.footnote)
                             }
-                            Button("Cancelar") { m.tanda = nil }.buttonStyle(.borderless)
+                            Button("Cancelar") { m.cancelarTanda() }.buttonStyle(.borderless)
                         }
                     } else {
                         PhotosPicker(selection: $seleccionTanda, maxSelectionCount: 150, selectionBehavior: .ordered, matching: .images) {
@@ -172,7 +181,7 @@ struct PantallaPrenda: View {
                     PhotosPicker(selection: $seleccion, maxSelectionCount: 20, selectionBehavior: .ordered, matching: .images) {
                         Label("Añadir una sola prenda", systemImage: "plus.rectangle.on.rectangle")
                     }
-                    ForEach(m.preparacion) { p in
+                    ForEach(m.preparacion.filter { $0.fase != .corte }) { p in
                         Button { m.abrirSiguiente(p.id) } label: {
                             HStack(spacing: 10) {
                                 if let f = (p.estado?.fotos ?? p.fotos).first {
@@ -200,7 +209,10 @@ struct PantallaPrenda: View {
                         }
                         .disabled(p.fase != .lista)
                     }
-                    .onDelete { idx in idx.map { m.preparacion[$0].id }.forEach(m.quitarDePreparacion) }
+                    .onDelete { idx in
+                        let l = m.preparacion.filter { $0.fase != .corte }
+                        idx.map { l[$0].id }.forEach(m.quitarDePreparacion)
+                    }
                     if !m.fotos.isEmpty && m.preparacion.contains(where: { $0.fase == .lista }) {
                         Button("Dejar esta para luego y abrir la siguiente") {
                             if let id = m.preparacion.first(where: { $0.fase == .lista })?.id { m.abrirSiguiente(id) }
@@ -210,7 +222,7 @@ struct PantallaPrenda: View {
                     Text(m.preparacion.isEmpty ? "Prendas" : "En preparación (\(m.preparacion.count))")
                 } footer: {
                     Text("Elige seguidas las fotos de cada prenda, empezando por su portada. " + (m.automatico
-                         ? "Al aceptar, la app rellena todo y lo guarda en borradores de la cuenta de arriba, sin preguntar nada más. Puedes salir de la app, pero no la cierres deslizándola: si se para, sigue al abrirla. Nunca publica."
+                         ? "Al aceptar, la app separa las prendas, rellena todo y lo guarda en borradores de la cuenta de arriba. Solo pregunta el corte de los vaqueros si no lo pone la etiqueta. Puedes salir de la app, pero no la cierres deslizándola: si se para, sigue al abrirla. Nunca publica."
                          : "La app las separa sin cambiar tu orden y lo compruebas antes de analizar."))
                 }
                 if !m.cola.isEmpty { seccionCola }

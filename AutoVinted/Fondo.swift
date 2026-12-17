@@ -74,7 +74,7 @@ final class Fondo {
         t.updateTitle("Subiendo a borradores", subtitle: texto)
     }
 
-    func terminar(guardadas: Int, problemas: Int) {
+    func terminar(guardadas: Int, problemas: Int, cortes: Int = 0) {
         activo = false
         tarea?.setTaskCompleted(success: problemas == 0)
         tarea = nil
@@ -82,8 +82,9 @@ final class Fondo {
         pedida = false
         quitarAviso()
         soltar()
-        if guardadas + problemas > 0, UIApplication.shared.applicationState != .active {
-            notificar("AutoVinted", problemas == 0 ? "\(guardadas) en borradores." : "\(guardadas) en borradores y \(problemas) con problemas.", en: 1, id: "cola-fin")
+        if guardadas + problemas + cortes > 0, UIApplication.shared.applicationState != .active {
+            notificar("AutoVinted", "\(guardadas) en borradores" + (problemas == 0 ? "." : " y \(problemas) con problemas.")
+                      + (cortes == 0 ? "" : " Falta elegir el corte de \(cortes) \(cortes == 1 ? "vaquero" : "vaqueros")."), en: 1, id: "cola-fin")
         }
     }
 

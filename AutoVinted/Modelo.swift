@@ -101,7 +101,7 @@ struct EstadoPrenda {
 
 /// Una prenda cuyas fotos ya elegiste: se analiza sola, en orden, mientras eliges las siguientes.
 struct EnPreparacion: Identifiable {
-    enum Fase { case cargando, esperando, analizando, lista, error }
+    enum Fase { case cargando, esperando, analizando, corte, lista, error }
     var id = UUID()
     var items: [PhotosPickerItem]
     var fase = Fase.cargando
@@ -109,6 +109,7 @@ struct EnPreparacion: Identifiable {
     var estado: EstadoPrenda?
     var detalle = "Cargando fotos…"
     var sola: Cuenta?  // en automático: cuenta en la que se guarda el borrador sin más preguntas
+    var avisos: [String] = []
 }
 
 @MainActor
@@ -118,6 +119,10 @@ final class Modelo: ObservableObject {
     /// Eliges las fotos, aceptas y la app rellena y guarda en borradores sin preguntar (petición del usuario, 16-12-2026).
     @Published var automatico = UserDefaults.standard.object(forKey: "automatico") as? Bool ?? true {
         didSet { UserDefaults.standard.set(automatico, forKey: "automatico") }
+    }
+    /// Ver cómo ha separado las prendas antes de subir. Apagado: se suben directamente (petición del usuario, 17-12-2026).
+    @Published var comprobarGrupos = UserDefaults.standard.bool(forKey: "comprobarGrupos") {
+        didSet { UserDefaults.standard.set(comprobarGrupos, forKey: "comprobarGrupos") }
     }
     /// Quitar el fondo que sobra en las fotos con la prenda entera (petición del usuario, 17-12-2026). Apagado de inicio.
     @Published var recortar = UserDefaults.standard.bool(forKey: "recortar") {
@@ -188,10 +193,10 @@ final class Modelo: ObservableObject {
     }
 
     private func finDelFondo() {
-        guard !colaActiva, !preparando else { return }
+        guard !colaActiva, !preparando, tanda?.fase != .cargando else { return }
         let mias = cola.filter { avances[$0.id] != nil }
         let bien = mias.filter { $0.estado == .guardado }.count
-        Fondo.compartido.terminar(guardadas: bien, problemas: avances.count - bien)
+        Fondo.compartido.terminar(guardadas: bien, problemas: avances.count - bien, cortes: preparacion.filter { $0.fase == .corte }.count)
         avances = [:]
     }
 
@@ -335,7 +340,15 @@ final class Modelo: ObservableObject {
         let t = Tanda(total: items.count)
         tanda = t
         mensaje = ""
+        if automatico, cuenta != nil { seguirEnFondo(t.id) }
         Task { await cargarTanda(t.id, items) }
+    }
+
+    func cancelarTanda() {
+        guard let t = tanda else { return }
+        avances[t.id] = nil
+        tanda = nil
+        finDelFondo()
     }
 
     private func cargarTanda(_ id: UUID, _ items: [PhotosPickerItem]) async {
@@ -364,15 +377,24 @@ final class Modelo: ObservableObject {
                 tanda?.sinAbrir += 1
             }
             tanda?.hechas += 1
+            avanzar(id, (tanda?.hechas ?? 0) * 100 / max(items.count, 1))
         }
         guard tanda?.id == id else { return }
         guard tanda?.fotos.isEmpty == false else {
-            tanda = nil
+            cancelarTanda()
             mensaje = "No se han podido abrir esas fotos."
             return
         }
         tanda?.inicios = completa ? Set(Separador.inicios(rasgos)) : [0]  // sin visión: las separas tú
+        avances[id] = nil
+        if automatico, cuenta != nil, completa, !comprobarGrupos, tanda?.grupos.contains(where: { $0.count > 20 }) == false {
+            let sinAbrir = tanda?.sinAbrir ?? 0
+            confirmarTanda()  // directo a borradores
+            if sinAbrir > 0 { mensaje = "\(sinAbrir) fotos no se han podido abrir: revisa a qué prenda le faltan." }
+            return
+        }
         tanda?.fase = .revisar
+        finDelFondo()
     }
 
     /// La foto i empieza una prenda nueva, o deja de empezarla (se junta con la anterior).
@@ -445,17 +467,17 @@ final class Modelo: ObservableObject {
                 aplicar(p)
                 if let c = preparacion[k2].sola {  // en automático: directa a la cola y a borradores
                     let avisos = completarSola(p)
-                    var f = ficha()
-                    f["tolerar"] = true
-                    let lista = Encargo(id: id, cuenta: c, ficha: f, fotos: fotos.map(\.jpeg), portada: Modelo.miniatura(fotos[0].imagen),
-                                        titulo: f["titulo"] as? String ?? "", talla: talla, avisos: avisos,
-                                        estado: .autorizado, detalle: "En espera")
+                    if esVaquero && corte.isEmpty {  // no lo pone la etiqueta: lo eliges tú y las demás siguen
+                        preparacion[k2].estado = estadoActual
+                        preparacion[k2].avisos = avisos
+                        preparacion[k2].fase = .corte
+                        estadoActual = tuya
+                        avances[id] = nil
+                        continue
+                    }
+                    encolarSola(id, c, avisos)
                     estadoActual = tuya
                     preparacion.remove(at: k2)
-                    cola.append(lista)
-                    Guardado.guardar(lista)
-                    Guardado.borrarPrenda(id)
-                    empezarCola()
                     continue
                 }
                 preparacion[k2].estado = estadoActual
@@ -475,20 +497,106 @@ final class Modelo: ObservableObject {
         finDelFondo()
     }
 
+    /// La ficha abierta, a la cola y a borradores.
+    private func encolarSola(_ id: UUID, _ c: Cuenta, _ avisos: [String]) {
+        var f = ficha()
+        f["tolerar"] = true
+        f["memo"] = memo()
+        let e = Encargo(id: id, cuenta: c, ficha: f, fotos: fotos.map(\.jpeg), portada: Modelo.miniatura(fotos[0].imagen),
+                        titulo: f["titulo"] as? String ?? "", talla: talla, avisos: avisos, estado: .autorizado, detalle: "En espera")
+        cola.append(e)
+        Guardado.guardar(e)
+        Guardado.borrarPrenda(id)
+        empezarCola()
+    }
+
+    func responderCorte(_ id: UUID, _ c: String) {
+        guard let i = preparacion.firstIndex(where: { $0.id == id && $0.fase == .corte }),
+              let e = preparacion[i].estado, let cuenta = preparacion[i].sola else { return }
+        let avisos = preparacion[i].avisos, tuya = estadoActual
+        preparacion.remove(at: i)
+        estadoActual = e
+        elegirCorte(c)
+        seguirEnFondo(id)
+        avanzar(id, 20)
+        encolarSola(id, cuenta, avisos)
+        estadoActual = tuya
+    }
+
+    // MARK: - aprender de tus cambios
+
+    /// Lo que hará falta para comparar después (no se sube a Vinted).
+    private func memo() -> [String: Any] {
+        ["tipo": tipo, "corte": corte, "etiqueta": tallaEtiqueta, "clase": tipoElegido?.talla ?? "",
+         "vector": vectorPrenda.withUnsafeBytes { Data($0) }.base64EncodedString()]
+    }
+
+    private func recordar(_ borrador: String, _ e: Encargo, _ d: [String: Any]) {
+        guard let m = e.ficha["memo"] as? [String: Any] else { return }
+        var r = Registro(id: borrador, cuenta: e.cuenta.id, puesto: FichaVinted(d))
+        r.tipo = m["tipo"] as? String ?? ""
+        r.corte = m["corte"] as? String ?? ""
+        r.etiqueta = m["etiqueta"] as? String ?? ""
+        r.clase = m["clase"] as? String ?? ""
+        let v = Data(base64Encoded: m["vector"] as? String ?? "") ?? Data()
+        var numeros = [Float](repeating: 0, count: v.count / 4)
+        _ = numeros.withUnsafeMutableBytes { v.copyBytes(to: $0) }
+        r.vector = numeros
+        Aprendido.guardar(r)
+    }
+
+    @Published var mirando = false
+
+    /// Vuelve a leer los anuncios que subió la app para ver qué has cambiado. Va en otra página: no toca la que tengas abierta.
+    func mirarCambios(todos: Bool = false) async {
+        func ocupada() -> Bool { colaActiva || preparando || tanda != nil }
+        guard !mirando, !ocupada() else { return }
+        let lista = Aprendido.porMirar(todos: todos).prefix(todos ? 40 : 8)
+        guard !lista.isEmpty else { return }
+        mirando = true
+        var navs: [UUID: Navegador] = [:]
+        let tipos = Catalogo.actual.tipos.map { (nombre: $0.nombre, hoja: $0.categoria.last ?? "") }
+        for r in lista {
+            if ocupada() || UIApplication.shared.applicationState == .background { break }
+            guard let c = cuentas.first(where: { $0.id == r.cuenta }) else { continue }
+            let n = navs[c.id] ?? Navegador(almacen: c.almacen)
+            navs[c.id] = n
+            guard let d = try? await n.datosBorrador(r.id) else { break }  // sin sesión, verificación…: ya lo mirará otro día
+            let f = FichaVinted(d)
+            Aprendido.mirar(r.id, f, tipo: Lecciones.tipo(categoria: f.categoria, antes: r.tipo, tipos: tipos))
+        }
+        navs.values.forEach { $0.web.removeFromSuperview() }
+        mirando = false
+    }
+
+    /// Cambia la propuesta según lo que has corregido antes. Devuelve qué ha cambiado.
+    private func usarLoAprendido() -> [String] {
+        let rs = Aprendido.registros
+        guard rs.contains(where: { $0.ahora != nil }) else { return [] }
+        var hecho: [String] = []
+        if let t = Lecciones.parecidas(rs, propuesto: tipo, vector: vectorPrenda, puesto: { $0.tipo }, ahora: { $0.ahora == nil ? nil : $0.tipoAhora }) {
+            tipo = t; hecho.append("tipo")
+        }
+        if let x = Lecciones.marca(rs, propuesta: marca) { marca = x; hecho.append("marca") }
+        if let x = Lecciones.talla(rs, etiqueta: tallaEtiqueta, clase: tipoElegido?.talla ?? "", marca: marca), x != talla { talla = x; hecho.append("talla") }
+        if let x = Lecciones.parecidas(rs, propuesto: color, vector: vectorPrenda, puesto: { $0.puesto.color }, ahora: { $0.ahora?.color }),
+           Catalogo.actual.colores.contains(x) { color = x; hecho.append("color") }
+        return hecho
+    }
+
     /// Automático: lo que faltaría por elegir a mano. Devuelve lo que conviene mirar en el borrador. Lo que no se ve en
     /// las fotos (talla, marca) no se inventa: queda vacío y se avisa.
     private func completarSola(_ p: Propuesta) -> [String] {
         if p.tipo == nil, let t = p.tipoOpciones.first?.nombre { tipo = t }
         if esVaquero {
-            let c = ["skinny": "Skinny", "slim": "Slim", "ancho": "Baggy"][p.corteEtiqueta ?? ""]
-            elegirCorte(c ?? (tipo == "Vaqueros anchos" ? "Baggy" : "Slim"))
+            // solo si lo pone la etiqueta; si no, se pregunta (petición del usuario, 17-12-2026)
+            if let c = ["skinny": "Skinny", "slim": "Slim", "ancho": "Baggy"][p.corteEtiqueta ?? ""] { elegirCorte(c) }
         } else if p.tipo == nil {
             recalcular()
         }
         var a = ["tipo", "marca", "talla", "color", "modelo"].filter { p.revisar[$0] != nil }
         if talla.isEmpty, let k = a.firstIndex(of: "talla") { a[k] = "talla (no se lee)" }
         if marca.isEmpty, let k = a.firstIndex(of: "marca") { a[k] = "marca (no se ve)" }
-        if esVaquero { a.append("corte (\(corte))") }
         return a
     }
 
@@ -620,6 +728,7 @@ final class Modelo: ObservableObject {
         corte = ""  // el corte de los vaqueros lo eliges tú (Skinny, Slim o Baggy)
         if esVaquero && !corte.isEmpty { tipo = corte == "Baggy" ? "Vaqueros anchos" : "Vaqueros rectos" }
         vectorPrenda = p.vectorPrenda
+        let aprendido = usarLoAprendido()
         nota = "9"
         estado = "Muy bueno"
         paquete = "Pequeño"
@@ -630,7 +739,8 @@ final class Modelo: ObservableObject {
         recalcular()
         revisar = ["tipo", "marca", "modelo", "talla", "color", "portada", "paquete"].compactMap { p.revisar[$0] }
         resumen = [p.marcaOrigen.isEmpty ? nil : "Marca: \(p.marcaOrigen)",
-                   p.tipoSeguro ? "Tipo seguro" : "Tipo por revisar"].compactMap { $0 }.joined(separator: " · ")
+                   p.tipoSeguro ? "Tipo seguro" : "Tipo por revisar",
+                   aprendido.isEmpty ? nil : "Según tus cambios anteriores: " + aprendido.joined(separator: ", ")].compactMap { $0 }.joined(separator: " · ")
         propuesto = camposComparables()
     }
 
@@ -718,7 +828,8 @@ final class Modelo: ObservableObject {
     /// Guarda una copia de la prenda tal como está (fotos, ficha, cuenta) y deja la pantalla libre para la siguiente.
     func anadirACola() {
         guard let c = cuenta, faltan.isEmpty, !fotos.isEmpty else { return }
-        let f = ficha()
+        var f = ficha()
+        f["memo"] = memo()
         Correcciones.anotar(propuesto: propuesto, tuyo: camposComparables())
         cola.append(Encargo(cuenta: c, ficha: f, fotos: fotos.map(\.jpeg), portada: fotos[0].imagen,
                             titulo: f["titulo"] as? String ?? "", talla: talla))
@@ -856,6 +967,7 @@ final class Modelo: ObservableObject {
                 guard d["titulo"] as? String == e.titulo else { continue }
                 if d["fotos"] as? Int == f["numFotos"] as? Int {
                     anotar("Borrador confirmado", true, "ya se guardó antes de cortarse")
+                    recordar(id, e, d)
                     guardadas[huella] = id
                     UserDefaults.standard.set(guardadas, forKey: "guardadas")
                     sesiones[c.id] = (miembro, previos)
@@ -932,6 +1044,7 @@ final class Modelo: ObservableObject {
                     if rotas > 0, let k = cola.firstIndex(where: { $0.id == e.id }) { cola[k].avisos.insert("FOTOS: alguna no carga", at: 0) }
                     guardadas[huella] = id
                     UserDefaults.standard.set(guardadas, forKey: "guardadas")
+                    recordar(id, e, d)
                     sesiones[c.id] = (miembro, previos.union(nuevos))
                     return id
                 }
