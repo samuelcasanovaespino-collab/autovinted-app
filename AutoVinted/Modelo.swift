@@ -124,9 +124,9 @@ final class Modelo: ObservableObject {
     @Published var comprobarGrupos = UserDefaults.standard.bool(forKey: "comprobarGrupos") {
         didSet { UserDefaults.standard.set(comprobarGrupos, forKey: "comprobarGrupos") }
     }
-    /// Quitar el fondo que sobra en las fotos con la prenda entera (petición del usuario, 17-12-2026). Apagado de inicio.
-    @Published var recortar = UserDefaults.standard.bool(forKey: "recortar") {
-        didSet { UserDefaults.standard.set(recortar, forKey: "recortar") }
+    /// Quitar el fondo que sobra en las fotos con la prenda entera (petición del usuario, 17-12-2026). Encendido de inicio.
+    @Published var recortar = UserDefaults.standard.object(forKey: "recortarFotos") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(recortar, forKey: "recortarFotos") }
     }
     @Published var fotos: [Foto] = []
     @Published var tipo = "Sudadera capucha"
@@ -176,6 +176,28 @@ final class Modelo: ObservableObject {
         revision = Revision(cuenta: c, navegador: n)
         n.abrir("/items/\(p.id)/edit")
         if let i = porPublicar.firstIndex(where: { $0.id == p.id }) { porPublicar[i].abierto = true }
+        return true
+    }
+
+    /// Abre el borrador y le pone otra prenda: categoría y título. No guarda ni publica: lo haces tú al revisarlo.
+    func cambiarPrenda(_ p: PorPublicar, _ v: Variante, _ titulo: String) -> Bool {
+        guard abrirBorrador(p), let n = revision?.navegador else { return false }
+        revision?.ocupada = true
+        revision?.nota = "Cambiando a \(v.nombre)… no toques la página."
+        Task {
+            var nota = ""
+            do {
+                try await n.ir("/items/\(p.id)/edit", paso: "Abrir el borrador")
+                let mal = try await n.js("return await AV.cambiar(f)", ["f": ["titulo": titulo, "categoria": v.categoria] as [String: Any]],
+                                         paso: "Cambiar la prenda", limite: 120) as? [String] ?? ["todo (no se pudo comprobar)"]
+                nota = mal.isEmpty ? "Cambiado a \(v.nombre). Revísalo y pulsa «Subir»." : "Cambiado a \(v.nombre), pero revisa: " + mal.joined(separator: ", ") + "."
+            } catch {
+                nota = "No he podido cambiarlo. " + error.localizedDescription
+            }
+            guard revision?.navegador === n else { return }  // lo has cerrado
+            revision?.ocupada = false
+            revision?.nota = nota
+        }
         return true
     }
 
@@ -554,6 +576,7 @@ final class Modelo: ObservableObject {
     /// Lo que hará falta para comparar después (no se sube a Vinted).
     private func memo() -> [String: Any] {
         ["tipo": tipo, "corte": corte, "etiqueta": tallaEtiqueta, "clase": tipoElegido?.talla ?? "",
+         "opciones": tipoOpciones, "marca": marca, "modelo": modeloPrenda, "tallas": talla + " " + tallaEtiqueta, "color": color,
          "vector": vectorPrenda.withUnsafeBytes { Data($0) }.base64EncodedString()]
     }
 
@@ -934,7 +957,8 @@ final class Modelo: ObservableObject {
                     let e = cola[k]
                     porPublicar.removeAll { $0.id == borrador }
                     porPublicar.append(PorPublicar(id: borrador, cuenta: e.cuenta.id, titulo: e.titulo, talla: e.talla, avisos: e.avisos,
-                                                   portada: Modelo.miniatura(e.portada).jpegData(compressionQuality: 0.7) ?? Data()))
+                                                   portada: Modelo.miniatura(e.portada).jpegData(compressionQuality: 0.7) ?? Data(),
+                                                   datos: (e.ficha["memo"] as? [String: Any]).flatMap { DatosPrenda($0) }))
                     Guardado.actualizar(cola[k])  // ya está en Vinted: se borra la copia
                 }
                 avanzar(id, 100)

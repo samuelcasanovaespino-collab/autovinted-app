@@ -131,7 +131,15 @@ struct PantallaVinted: View {
                         .accessibilityLabel("Recargar")
                 }
                 .padding(10)
-                VistaWeb(navegador: r.navegador).id(ObjectIdentifier(r.navegador))
+                if !r.nota.isEmpty {
+                    HStack {
+                        if r.ocupada { ProgressView() }
+                        Text(r.nota).font(.footnote)
+                        Spacer(minLength: 0)
+                    }
+                    .padding(10).background(.yellow.opacity(0.25))
+                }
+                VistaWeb(navegador: r.navegador).id(ObjectIdentifier(r.navegador)).allowsHitTesting(!r.ocupada)
             } else if let c = m.cuenta {
                 HStack {
                     Text(c.nombre).bold()
@@ -164,6 +172,7 @@ struct PantallaPrenda: View {
     @State private var preguntar = false
     let verVinted: () -> Void
     let verBorrador: () -> Void
+    @State private var cambiando: PorPublicar?
 
     var body: some View {
         NavigationStack {
@@ -238,7 +247,7 @@ struct PantallaPrenda: View {
                          : "La app las separa sin cambiar tu orden y lo compruebas antes de analizar."))
                 }
                 if m.cola.contains(where: { $0.estado != .guardado }) { seccionCola }
-                SeccionPorPublicar(verVinted: verBorrador)
+                SeccionPorPublicar(verVinted: verBorrador, cambiando: $cambiando)
                 if !m.automatico || !m.fotos.isEmpty {
                 Section {
                     if !m.fotos.isEmpty {
@@ -363,6 +372,9 @@ struct PantallaPrenda: View {
                 guard !nuevas.isEmpty else { return }
                 m.nuevaTanda(nuevas)
                 seleccionTanda = []
+            }
+            .sheet(item: $cambiando) { p in
+                if let d = p.datos { PantallaOtraPrenda(p: p, d: d, verVinted: verBorrador).environmentObject(m) }
             }
             .sheet(isPresented: Binding(get: { m.tanda?.fase == .revisar }, set: { _ in })) {
                 PantallaSeparar().environmentObject(m)

@@ -333,6 +333,34 @@
     return { pasos, fallos, formulario: leer() };
   }
 
+  // En un borrador abierto: otra categoría y otro título. Al cambiar de categoría Vinted puede vaciar campos: se
+  // vuelven a poner con lo que tenían. No guarda ni publica. Devuelve lo que no ha quedado bien.
+  async function cambiar(f) {
+    if (!await esperarA(() => tid("title--input") && valorDe("catalog-select-dropdown-input"), 15000)) throw new Error("el borrador no ha cargado");
+    if (bloqueo()) throw new Error("Vinted muestra una verificación");
+    const antes = leer(), mal = [], hoja = f.categoria[f.categoria.length - 1];
+    const paso = async (nombre, fn) => { try { await fn(); } catch (e) { mal.push(nombre); } };
+    if (limpio(antes.categoria) !== limpio(hoja)) {
+      await paso("categoría", () => categoria(f.categoria));
+      await esperar(1200);
+      const corta = (t) => limpio((t || "").split(" |")[0]);
+      if (antes.marca && leer().marca !== antes.marca) await paso("marca", () => (/^(no se indica|sin marca)/i.test(antes.marca)
+        ? lista("brand-select-dropdown-input", antes.marca) : lista("brand-select-dropdown-input", antes.marca, "brand-search--input")));
+      if (antes.talla && corta(leer().talla) !== corta(antes.talla)) await paso("talla", () => lista("category-size-single-grid-input", antes.talla.split(" |")[0]));
+      if (antes.estado && leer().estado !== antes.estado) await paso("estado", () => lista("category-condition-single-list-input", antes.estado));
+      if (antes.color && leer().color !== antes.color) await paso("color", () => colores(partes(antes.color)));
+      if (antes.paquete && leer().paquete !== antes.paquete) await paso("paquete", () => paquete(antes.paquete));
+    }
+    poner(tid("title--input"), f.titulo);
+    await esperar(300);
+    const x = leer();
+    if (x.titulo !== f.titulo) mal.push("título");
+    if (x.descripcion !== antes.descripcion) mal.push("descripción");
+    if (x.precio !== antes.precio) mal.push("precio");
+    if (x.fotos !== antes.fotos) mal.push("fotos");
+    return mal;
+  }
+
   const precioDe = (t) => Number(String(t).replace(/[^\d,]/g, "").replace(",", "."));
 
   function comprobar(f) {
@@ -368,5 +396,5 @@
     return true;
   }
 
-  window.AV = { avance: () => hechos, estado, miembro, borradores, foto, rellenar, leer, fotosRotas, guardarBorrador };
+  window.AV = { avance: () => hechos, estado, miembro, borradores, foto, rellenar, cambiar, leer, fotosRotas, guardarBorrador };
 })();
