@@ -46,11 +46,11 @@ struct Principal: View {
 
     var body: some View {
         TabView(selection: $pestana) {
-            PantallaPrenda(verVinted: { pestana = 1 })
+            PantallaPrenda(verVinted: { m.cerrarRevision(); pestana = 1 }, verBorrador: { pestana = 1 })
                 .tabItem { Label("Prenda", systemImage: "tshirt") }.tag(0)
             PantallaVinted()
                 .tabItem { Label("Vinted", systemImage: "globe") }.tag(1)
-            PantallaCuentas(entrar: { pestana = 1 })
+            PantallaCuentas(entrar: { m.cerrarRevision(); pestana = 1 })
                 .tabItem { Label("Cuentas", systemImage: "person.2") }.tag(2)
         }
         .onAppear { if m.cuentas.isEmpty { pestana = 2 } }
@@ -121,7 +121,18 @@ struct PantallaVinted: View {
 
     var body: some View {
         VStack(spacing: 0) {
-            if let c = m.cuenta {
+            if let r = m.revision {  // un borrador de «Por publicar»: página aparte, se puede tocar aunque se esté subiendo
+                HStack {
+                    Button("Cerrar") { m.cerrarRevision() }
+                    Spacer()
+                    Text(r.cuenta.nombre).bold()
+                    Spacer()
+                    Button { r.navegador.web.reload() } label: { Image(systemName: "arrow.clockwise") }
+                        .accessibilityLabel("Recargar")
+                }
+                .padding(10)
+                VistaWeb(navegador: r.navegador).id(ObjectIdentifier(r.navegador))
+            } else if let c = m.cuenta {
                 HStack {
                     Text(c.nombre).bold()
                     Spacer()
@@ -152,6 +163,7 @@ struct PantallaPrenda: View {
     @State private var seleccionTanda: [PhotosPickerItem] = []
     @State private var preguntar = false
     let verVinted: () -> Void
+    let verBorrador: () -> Void
 
     var body: some View {
         NavigationStack {
@@ -225,7 +237,8 @@ struct PantallaPrenda: View {
                          ? "Al aceptar, la app separa las prendas, rellena todo y lo guarda en borradores de la cuenta de arriba. Solo pregunta el corte de los vaqueros si no lo pone la etiqueta. Puedes salir de la app, pero no la cierres deslizándola: si se para, sigue al abrirla. Nunca publica."
                          : "La app las separa sin cambiar tu orden y lo compruebas antes de analizar."))
                 }
-                if !m.cola.isEmpty { seccionCola }
+                if m.cola.contains(where: { $0.estado != .guardado }) { seccionCola }
+                SeccionPorPublicar(verVinted: verBorrador)
                 if !m.automatico || !m.fotos.isEmpty {
                 Section {
                     if !m.fotos.isEmpty {
@@ -372,8 +385,11 @@ struct PantallaPrenda: View {
 
     @ViewBuilder private var seccionCola: some View {
         Section {
-            ForEach(m.cola) { e in FilaCola(e: e) }
-                .onDelete { idx in idx.map { m.cola[$0].id }.forEach(m.quitarDeCola) }
+            ForEach(m.cola.filter { $0.estado != .guardado }) { e in FilaCola(e: e) }
+                .onDelete { idx in
+                    let l = m.cola.filter { $0.estado != .guardado }
+                    idx.map { l[$0].id }.forEach(m.quitarDeCola)
+                }
             if !m.pendientes.isEmpty {
                 let n = m.pendientes.count
                 Button("Subir \(n) \(n == 1 ? "prenda" : "prendas") a borradores") { preguntar = true }.bold()
@@ -382,8 +398,6 @@ struct PantallaPrenda: View {
                 HStack { ProgressView(); Text("Subiendo… Puedes seguir añadiendo prendas o salir de la app sin cerrarla.").font(.footnote) }
                 Button("Ver Vinted", action: verVinted)
                 if m.cola.contains(where: { $0.estado == .autorizado }) { Button("Parar después de esta") { m.pararCola() } }
-            } else if m.cola.contains(where: { $0.estado == .guardado }) {
-                Button("Quitar las ya guardadas") { m.limpiarHechas() }
             }
         } header: {
             Text("Borradores: \(m.cola.filter { $0.estado == .guardado }.count) de \(m.cola.count)")

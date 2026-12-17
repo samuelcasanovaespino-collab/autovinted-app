@@ -84,6 +84,7 @@ final class Fondo {
         soltar()
         if guardadas + problemas + cortes > 0, UIApplication.shared.applicationState != .active {
             notificar("AutoVinted", "\(guardadas) en borradores" + (problemas == 0 ? "." : " y \(problemas) con problemas.")
+                      + (guardadas == 0 ? "" : " Publícalas desde AutoVinted.")
                       + (cortes == 0 ? "" : " Falta elegir el corte de \(cortes) \(cortes == 1 ? "vaquero" : "vaqueros")."), en: 1, id: "cola-fin")
         }
     }

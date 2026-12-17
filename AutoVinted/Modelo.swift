@@ -161,6 +161,31 @@ final class Modelo: ObservableObject {
     @Published var cola: [Encargo] = []
     @Published var colaActiva = false     // subiendo la cola: la pantalla de prenda sigue libre
 
+    @Published var porPublicar = PorPublicar.cargar() {
+        didSet { PorPublicar.guardar(porPublicar) }
+    }
+    @Published var revision: Revision?  // borrador abierto para publicarlo tú
+
+    func abrirBorrador(_ p: PorPublicar) -> Bool {
+        guard let c = cuentas.first(where: { $0.id == p.cuenta }) else {
+            mensaje = "La cuenta de ese borrador ya no está en la app."
+            return false
+        }
+        cerrarRevision()
+        let n = Navegador(almacen: c.almacen)
+        revision = Revision(cuenta: c, navegador: n)
+        n.abrir("/items/\(p.id)/edit")
+        if let i = porPublicar.firstIndex(where: { $0.id == p.id }) { porPublicar[i].abierto = true }
+        return true
+    }
+
+    func cerrarRevision() {
+        revision?.navegador.web.removeFromSuperview()
+        revision = nil
+    }
+
+    func quitarPorPublicar(_ id: String) { porPublicar.removeAll { $0.id == id } }
+
     private var navegadores: [UUID: Navegador] = [:]
     private var sesiones: [UUID: (miembro: String, borradores: Set<String>)] = [:]  // comprobadas en esta tanda
 
@@ -198,6 +223,7 @@ final class Modelo: ObservableObject {
         let bien = mias.filter { $0.estado == .guardado }.count
         Fondo.compartido.terminar(guardadas: bien, problemas: avances.count - bien, cortes: preparacion.filter { $0.fase == .corte }.count)
         avances = [:]
+        cola.removeAll { $0.estado == .guardado }  // siguen en «Por publicar»
     }
 
     /// Lo que quedó a medias al cerrarse la app: ya lo aceptaste, así que sigue solo.
@@ -854,8 +880,6 @@ final class Modelo: ObservableObject {
         avances[id] = nil
     }
 
-    func limpiarHechas() { cola.removeAll { $0.estado == .guardado } }
-
     var pendientes: [Encargo] { cola.filter { $0.estado == .pendiente || $0.estado == .error } }
 
     /// Tu único toque: autoriza guardar en borradores todas las prendas pendientes de la cola.
@@ -907,7 +931,10 @@ final class Modelo: ObservableObject {
                     cola[k].estado = .guardado
                     cola[k].fotos = []  // ya están en Vinted: se libera la memoria
                     cola[k].detalle = cola[k].avisos.isEmpty ? "En borradores" : "En borradores · mira: " + cola[k].avisos.joined(separator: ", ")
-                    _ = borrador
+                    let e = cola[k]
+                    porPublicar.removeAll { $0.id == borrador }
+                    porPublicar.append(PorPublicar(id: borrador, cuenta: e.cuenta.id, titulo: e.titulo, talla: e.talla, avisos: e.avisos,
+                                                   portada: Modelo.miniatura(e.portada).jpegData(compressionQuality: 0.7) ?? Data()))
                     Guardado.actualizar(cola[k])  // ya está en Vinted: se borra la copia
                 }
                 avanzar(id, 100)
